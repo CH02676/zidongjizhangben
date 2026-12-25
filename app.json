@@ -40,7 +40,8 @@
       ],
       "./plugins/with-android-build-config.js",
       "./plugins/with-android-release-manifest.js",
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,
