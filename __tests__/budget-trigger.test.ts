@@ -41,4 +41,22 @@ describe('triggerBudgetAlerts', () => {
     expect(await triggerBudgetAlerts(db, '2026-12')).toBe(1);
     expect(mockSend.mock.calls[0][1]).toBe('09:30');
   });
+
+  it('通知未发送时不标记已提醒，下次仍可重试', async () => {
+    const { db } = await createTestDb();
+    const cash = createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+    const food = createCategory(db, { name: '餐饮', kind: 'expense' });
+    createTransaction(db, { type: 'expense', amount: 9000, categoryId: food.id, accountId: cash.id, toAccountId: null, occurredAt: '2026-12-10T12:00:00' });
+    const budget = saveBudget(db, { month: '2026-12', categoryId: null, amount: 10000 });
+    const settingKey = `budget_alert:2026-12:${budget.id}:warning`;
+
+    mockSend.mockResolvedValue(false);
+    expect(await triggerBudgetAlerts(db, '2026-12')).toBe(0);
+    expect(getSetting(db, settingKey)).toBeNull();
+
+    mockSend.mockResolvedValue(true);
+    expect(await triggerBudgetAlerts(db, '2026-12')).toBe(1);
+    expect(mockSend).toHaveBeenCalledTimes(2);
+    expect(getSetting(db, settingKey)).toBe('1');
+  });
 });

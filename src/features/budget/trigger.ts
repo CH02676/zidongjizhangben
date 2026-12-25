@@ -20,7 +20,8 @@ export async function triggerBudgetAlerts(db: AppDb, month: string, now: Date = 
     const reminderTime = getSetting(db, 'budget_reminder_time') ?? DEFAULT_REMINDER_TIME;
     const { sendBudgetAlertNotification } = await loadNotify();
     const sent = await checkBudgetAlerts(db, month, async (alert) => {
-      await sendBudgetAlertNotification(alert, reminderTime, now);
+      const ok = await sendBudgetAlertNotification(alert, reminderTime, now);
+      if (!ok) throw new Error('通知未发送');
     });
     return sent.length;
   } catch {

@@ -3,9 +3,31 @@ import { nextReminderDate, parseReminderTime } from './time';
 
 type NotificationsModule = typeof import('expo-notifications');
 
+let handlerConfigured = false;
+
+/** 配置前台通知展示（仅需一次）；失败不影响通知模块加载。 */
+function ensureNotificationHandler(Notifications: NotificationsModule): void {
+  if (handlerConfigured) return;
+  try {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+      }),
+    });
+    handlerConfigured = true;
+  } catch {
+    // 配置失败时忽略，后续仍可发送通知
+  }
+}
+
 async function loadNotifications(): Promise<NotificationsModule | null> {
   try {
-    return await import('expo-notifications');
+    const Notifications = await import('expo-notifications');
+    ensureNotificationHandler(Notifications);
+    return Notifications;
   } catch {
     return null;
   }
