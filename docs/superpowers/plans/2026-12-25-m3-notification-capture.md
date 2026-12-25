@@ -2528,7 +2528,7 @@ git add -A && git commit -m "feat: 实现自动记账处理流水线"
   - `BatchConfirmResult { confirmed: number; failed: number }`
   - `confirmPendingEntries(db, ids?: string[]): BatchConfirmResult`（不传 ids 确认全部 pending；逐条 try/catch 计数）
 
-- [ ] **Step 1: 写确认动作测试**
+- [x] **Step 1: 写确认动作测试**
 
 创建 `__tests__/auto-entry-actions.test.ts`：
 
@@ -2697,12 +2697,12 @@ describe('待确认动作', () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-actions.test.ts`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 3: 实现 src/features/auto-entry/actions.ts**
+- [x] **Step 3: 实现 src/features/auto-entry/actions.ts**
 
 ```ts
 import type { AppDb, PendingEntry, Transaction } from '../../db/types';
@@ -2813,7 +2813,7 @@ export function confirmPendingEntries(db: AppDb, ids?: string[]): BatchConfirmRe
 }
 ```
 
-- [ ] **Step 4: 运行测试与类型检查并提交**
+- [x] **Step 4: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/auto-entry-actions.test.ts __tests__/auto-entry-pipeline.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
