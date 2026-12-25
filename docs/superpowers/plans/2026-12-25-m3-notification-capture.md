@@ -3323,7 +3323,7 @@ git add -A && git commit -m "feat: 实现通知监听原生服务与事件桥接
   - `export function outcomeToastText(outcome: PipelineOutcome): string | null`（recorded → `已自动记账 ¥x.xx`；pending → `已捕获 ¥x.xx，请确认`；refunded → `已记录退回 ¥x.xx`；其它 → null）
   - `export function AutoEntryListener()`：挂载时 `drainAutoEntryEvents()` 逐个处理 → `subscribeAutoEntryEvents(handleEvent)`；卸载时取消订阅并清理计时器；`getSetting(db, 'auto_entry_channel_notification') === '0'` 时跳过；出提示时 `bumpRevision()`；轻提示 2.5 秒后消失（`accessibilityRole="alert"`）；任何异常吞掉
 
-- [ ] **Step 1: 写事件转换测试**
+- [x] **Step 1: 写事件转换测试**
 
 创建 `__tests__/auto-entry-events.test.ts`：
 
@@ -3357,7 +3357,7 @@ describe('toAutoEntryEvent', () => {
 
 注意：`packageName ?? null` 会保留空字符串 `''`，`resolveSourceFromPackage('')` 返回 null；测试期望 `packageName: ''`。
 
-- [ ] **Step 2: 写监听组件测试**
+- [x] **Step 2: 写监听组件测试**
 
 创建 `__tests__/auto-entry-listener.test.tsx`：
 
@@ -3483,12 +3483,12 @@ describe('AutoEntryListener', () => {
 });
 ```
 
-- [ ] **Step 3: 运行确认失败**
+- [x] **Step 3: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-events.test.ts __tests__/auto-entry-listener.test.tsx`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 4: 实现 events.ts 与 AutoEntryListener.tsx**
+- [x] **Step 4: 实现 events.ts 与 AutoEntryListener.tsx**
 
 `src/features/auto-entry/events.ts`：
 
@@ -3591,7 +3591,7 @@ const styles = StyleSheet.create({
 
 说明：`PipelineOutcome` 类型从 `./types` 导入；`pipeline.ts` 额外 `export type { PipelineOutcome };` 方便其它模块从 `./pipeline` 取类型。
 
-- [ ] **Step 5: 在 src/app/_layout.tsx 挂载监听组件**
+- [x] **Step 5: 在 src/app/_layout.tsx 挂载监听组件**
 
 在 import 区加入 `import { AutoEntryListener } from '@/features/auto-entry/AutoEntryListener';`，并把 `DbProvider` 内容改为：
 
@@ -3613,7 +3613,7 @@ const styles = StyleSheet.create({
 
 （新页面路由在 Task 12、Task 13 中再注册。）
 
-- [ ] **Step 6: 运行测试与类型检查并提交**
+- [x] **Step 6: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/auto-entry-events.test.ts __tests__/auto-entry-listener.test.tsx __tests__/auto-entry.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0

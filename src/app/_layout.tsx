@@ -4,11 +4,13 @@ import { BootstrapGate } from '@/db/BootstrapGate';
 import { db } from '@/db/client';
 import { DbProvider } from '@/db/DbProvider';
 import { ensureSeeded } from '@/db/seed';
+import { AutoEntryListener } from '@/features/auto-entry/AutoEntryListener';
 
 export default function RootLayout() {
   return (
     <BootstrapGate db={db} migrations={migrations} seed={ensureSeeded}>
       <DbProvider db={db}>
+        <AutoEntryListener />
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="entry" options={{ presentation: 'fullScreenModal' }} />
