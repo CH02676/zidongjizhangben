@@ -2079,7 +2079,7 @@ git add -A && git commit -m "feat: 添加自动记账规则匹配与默认归类
   - 转入待确认的类型：`refund` 转为 `income` 且 `categoryHint = '退款'`
 - 不产生日志、不存原文
 
-- [ ] **Step 1: 写 shiftSeconds 测试**
+- [x] **Step 1: 写 shiftSeconds 测试**
 
 创建 `__tests__/date-shift.test.ts`：
 
@@ -2104,7 +2104,7 @@ describe('shiftSeconds', () => {
 });
 ```
 
-- [ ] **Step 2: 写流水线测试**
+- [x] **Step 2: 写流水线测试**
 
 创建 `__tests__/auto-entry-pipeline.test.ts`：
 
@@ -2289,12 +2289,12 @@ describe('自动记账流水线', () => {
 });
 ```
 
-- [ ] **Step 3: 运行确认失败**
+- [x] **Step 3: 运行确认失败**
 
 Run: `npx jest __tests__/date-shift.test.ts __tests__/auto-entry-pipeline.test.ts`
 Expected: FAIL（`shiftSeconds` 与 `pipeline.ts` 不存在）
 
-- [ ] **Step 4: 在 src/lib/date.ts 末尾追加 shiftSeconds**
+- [x] **Step 4: 在 src/lib/date.ts 末尾追加 shiftSeconds**
 
 ```ts
 /** 在本地 ISO 时间上加减秒数（依赖 Date 对无时区 ISO 字符串按本地时间解析）。 */
@@ -2304,7 +2304,7 @@ export function shiftSeconds(iso: string, deltaSeconds: number): string {
 }
 ```
 
-- [ ] **Step 5: 实现 src/features/auto-entry/pipeline.ts**
+- [x] **Step 5: 实现 src/features/auto-entry/pipeline.ts**
 
 ```ts
 import type { AppDb, AutoEntrySource, AutoImportRule, PendingEntry, PendingEntryType, Transaction } from '../../db/types';
@@ -2502,7 +2502,7 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
 }
 ```
 
-- [ ] **Step 6: 运行测试与类型检查并提交**
+- [x] **Step 6: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/date-shift.test.ts __tests__/auto-entry-pipeline.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0

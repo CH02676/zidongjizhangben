@@ -1,0 +1,178 @@
+import { createAccount } from '../src/db/repositories/accounts';
+import { createCategory, setCategoryArchived } from '../src/db/repositories/categories';
+import { getAutoImportRule, upsertAutoImportRule } from '../src/db/repositories/autoImportRules';
+import { listPendingEntries } from '../src/db/repositories/pendingEntries';
+import { createTransaction, getTransaction } from '../src/db/repositories/transactions';
+import { processAutoEntryEvent } from '../src/features/auto-entry/pipeline';
+import type { AutoEntryEvent } from '../src/features/auto-entry/types';
+import { createTestDb } from './helpers/testDb';
+
+function wechatEvent(overrides: Partial<AutoEntryEvent> = {}): AutoEntryEvent {
+  return {
+    channel: 'notification', packageName: 'com.tencent.mm', title: '微信支付',
+    text: '已支付¥12.50', postedAt: '2026-12-25T12:00:00', eventId: 'k1', ...overrides,
+  };
+}
+
+async function setup() {
+  const { db } = await createTestDb();
+  const wechat = createAccount(db, { name: '微信零钱', type: 'wechat', initialBalance: 0 });
+  const alipay = createAccount(db, { name: '支付宝余额', type: 'alipay', initialBalance: 0 });
+  const debit = createAccount(db, { name: '银行卡', type: 'debit', initialBalance: 0 });
+  const credit = createAccount(db, { name: '信用卡', type: 'credit', initialBalance: 0 });
+  const other = createCategory(db, { name: '其他', kind: 'expense' });
+  const transferCat = createCategory(db, { name: '转账与往来', kind: 'expense' });
+  const otherIncome = createCategory(db, { name: '其他收入', kind: 'income' });
+  const refundCat = createCategory(db, { name: '退款', kind: 'income' });
+  return { db, wechat, alipay, debit, credit, other, transferCat, otherIncome, refundCat };
+}
+
+describe('自动记账流水线', () => {
+  it('未命中规则的微信支付通知进入待确认', async () => {
+    const { db } = await setup();
+    const outcome = processAutoEntryEvent(db, wechatEvent());
+    expect(outcome).toMatchObject({ kind: 'pending', amount: 1250, type: 'expense' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({
+      source: 'wechat', channel: 'notification', type: 'expense', amount: 1250, merchant: null,
+      occurredAt: '2026-12-25T12:00:00', externalId: null, categoryHint: null, status: 'pending',
+    });
+  });
+
+  it('非白名单包名或解析失败的通知被忽略', async () => {
+    const { db } = await setup();
+    expect(processAutoEntryEvent(db, wechatEvent({ packageName: 'com.other.app' }))).toEqual({ kind: 'ignored', reason: 'filtered' });
+    expect(processAutoEntryEvent(db, wechatEvent({ text: '晚上吃什么' }))).toEqual({ kind: 'ignored', reason: 'unparsed' });
+    expect(listPendingEntries(db)).toHaveLength(0);
+  });
+
+  it('90 秒内同金额同来源重复通知合并，超过 90 秒重新进入待确认', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, wechatEvent());
+    expect(processAutoEntryEvent(db, wechatEvent({ postedAt: '2026-12-25T12:00:30' }))).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    expect(listPendingEntries(db, 'pending')).toHaveLength(1);
+    expect(processAutoEntryEvent(db, wechatEvent({ postedAt: '2026-12-25T12:02:00' }))).toMatchObject({ kind: 'pending' });
+    expect(listPendingEntries(db, 'pending')).toHaveLength(2);
+  });
+
+  it('同金额同对方 90 秒内不同单号视为两笔', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥12.50，交易单号 420000000001' }));
+    const second = processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥12.50，交易单号 420000000002', postedAt: '2026-12-25T12:00:20' }));
+    expect(second).toMatchObject({ kind: 'pending' });
+    expect(listPendingEntries(db, 'pending')).toHaveLength(2);
+  });
+
+  it('同单号重复通知被忽略', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥12.50，交易单号 420000000001' }));
+    expect(processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥12.50，交易单号 420000000001', postedAt: '2026-12-25T12:05:00' }))).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    expect(listPendingEntries(db, 'pending')).toHaveLength(1);
+  });
+
+  it('与最近 5 分钟流水去重；单号与历史流水重复也忽略', async () => {
+    const { db, wechat, other } = await setup();
+    createTransaction(db, {
+      type: 'expense', amount: 1250, categoryId: other.id, accountId: wechat.id, toAccountId: null,
+      occurredAt: '2026-12-25T11:58:00', source: 'wechat', merchant: null,
+    });
+    expect(processAutoEntryEvent(db, wechatEvent({ postedAt: '2026-12-25T12:00:00' }))).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    expect(listPendingEntries(db, 'pending')).toHaveLength(0);
+
+    createTransaction(db, {
+      type: 'expense', amount: 8800, categoryId: other.id, accountId: wechat.id, toAccountId: null,
+      occurredAt: '2026-12-20T10:00:00', source: 'wechat', externalId: '420000999999', merchant: null,
+    });
+    expect(processAutoEntryEvent(db, wechatEvent({ text: '已支付¥88.00，交易单号 420000999999' }))).toEqual({ kind: 'ignored', reason: 'duplicate' });
+  });
+
+  it('待确认先缺商户后补全：重复通知合并时保留更完整信息', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, wechatEvent({ text: '已支付¥12.50' }));
+    expect(processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥12.50', postedAt: '2026-12-25T12:00:30' }))).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ merchant: '美团' });
+  });
+
+  it('命中 ignore 规则直接丢弃', async () => {
+    const { db } = await setup();
+    upsertAutoImportRule(db, { source: 'wechat', matchType: 'merchant', matchValue: '美团', categoryId: null, accountId: null, ignore: true });
+    expect(processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥35.00' }))).toEqual({ kind: 'ignored', reason: 'rule' });
+    expect(listPendingEntries(db)).toHaveLength(0);
+    expect(listPendingEntries(db, 'pending')).toHaveLength(0);
+  });
+
+  it('命中分类规则直接落库并累加 hitCount，账户为空时用来源默认账户', async () => {
+    const { db, wechat, transferCat } = await setup();
+    const rule = upsertAutoImportRule(db, { source: 'wechat', matchType: 'merchant', matchValue: '美团', categoryId: transferCat.id, accountId: null, ignore: false });
+    const outcome = processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥35.00' }));
+    expect(outcome).toMatchObject({ kind: 'recorded', amount: 3500, type: 'expense' });
+    const tx = getTransaction(db, outcome.kind === 'recorded' ? outcome.transactionId : '');
+    expect(tx).toMatchObject({
+      type: 'expense', amount: 3500, categoryId: transferCat.id, accountId: wechat.id,
+      source: 'wechat', merchant: '美团', status: 'normal', externalId: null, relatedId: null,
+    });
+    expect(getAutoImportRule(db, rule.id)?.hitCount).toBe(2);
+    expect(listPendingEntries(db, 'pending')).toHaveLength(0);
+  });
+
+  it('规则指定的账户优先于来源默认账户', async () => {
+    const { db, alipay, transferCat } = await setup();
+    upsertAutoImportRule(db, { source: 'wechat', matchType: 'merchant', matchValue: '美团', categoryId: transferCat.id, accountId: alipay.id, ignore: false });
+    const outcome = processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥35.00' }));
+    const tx = getTransaction(db, outcome.kind === 'recorded' ? outcome.transactionId : '');
+    expect(tx?.accountId).toBe(alipay.id);
+  });
+
+  it('规则指向已归档分类时降级进待确认且不累加 hitCount', async () => {
+    const { db, other } = await setup();
+    const rule = upsertAutoImportRule(db, { source: 'wechat', matchType: 'merchant', matchValue: '美团', categoryId: other.id, accountId: null, ignore: false });
+    setCategoryArchived(db, other.id, true);
+    expect(processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥35.00' }))).toMatchObject({ kind: 'pending' });
+    expect(getAutoImportRule(db, rule.id)?.hitCount).toBe(1);
+    expect(listPendingEntries(db, 'pending')[0]).toMatchObject({ merchant: '美团' });
+  });
+
+  it('转账规则命中时生成账户间转账', async () => {
+    const { db, wechat, credit } = await setup();
+    upsertAutoImportRule(db, { source: 'wechat', matchType: 'merchant', matchValue: '招行信用卡', categoryId: null, accountId: wechat.id, ignore: false });
+    const outcome = processAutoEntryEvent(db, wechatEvent({ text: '信用卡还款成功¥500.00，商户：招行信用卡' }));
+    expect(outcome).toMatchObject({ kind: 'recorded', amount: 50000, type: 'transfer' });
+    const tx = getTransaction(db, outcome.kind === 'recorded' ? outcome.transactionId : '');
+    expect(tx).toMatchObject({ type: 'transfer', categoryId: null, accountId: wechat.id, toAccountId: credit.id, merchant: '招行信用卡' });
+  });
+
+  it('退回冲正：原流水标记 refunded 并生成反向收入记录', async () => {
+    const { db, wechat, other, refundCat } = await setup();
+    const original = createTransaction(db, {
+      type: 'expense', amount: 1200, categoryId: other.id, accountId: wechat.id, toAccountId: null,
+      occurredAt: '2026-12-20T10:00:00', source: 'wechat', merchant: '美团',
+    });
+    const outcome = processAutoEntryEvent(db, wechatEvent({ text: '已退款¥12.00' }));
+    expect(outcome).toMatchObject({ kind: 'refunded', originalId: original.id, amount: 1200 });
+    expect(getTransaction(db, original.id)?.status).toBe('refunded');
+    const reversal = getTransaction(db, outcome.kind === 'refunded' ? outcome.transactionId : '');
+    expect(reversal).toMatchObject({
+      type: 'income', amount: 1200, relatedId: original.id, categoryId: refundCat.id,
+      accountId: wechat.id, source: 'wechat', merchant: '美团', status: 'normal',
+    });
+  });
+
+  it('退回找不到原流水时按收入进入待确认并提示「退款」', async () => {
+    const { db } = await setup();
+    const outcome = processAutoEntryEvent(db, wechatEvent({ text: '已退款¥12.00' }));
+    expect(outcome).toMatchObject({ kind: 'pending', type: 'income', amount: 1200 });
+    expect(listPendingEntries(db, 'pending')[0]).toMatchObject({ type: 'income', categoryHint: '退款' });
+  });
+
+  it('个人转账默认支出进待确认并提示「转账与往来」；本人账户关键词记为 transfer', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, wechatEvent({ text: '你已转账给张三¥100.00', postedAt: '2026-12-25T12:00:00' }));
+    processAutoEntryEvent(db, wechatEvent({ text: '信用卡还款成功¥500.00', postedAt: '2026-12-25T12:10:00' }));
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending.find((p) => p.amount === 10000)).toMatchObject({ type: 'expense', merchant: '张三', categoryHint: '转账与往来' });
+    expect(pending.find((p) => p.amount === 50000)).toMatchObject({ type: 'transfer', categoryHint: '转账与往来' });
+  });
+});

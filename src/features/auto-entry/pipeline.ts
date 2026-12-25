@@ -1,0 +1,193 @@
+import type { AppDb, AutoEntrySource, AutoImportRule, PendingEntry, PendingEntryType, Transaction } from '../../db/types';
+import { getAccount } from '../../db/repositories/accounts';
+import { incrementAutoImportRuleHit, listAutoImportRules } from '../../db/repositories/autoImportRules';
+import { getCategory } from '../../db/repositories/categories';
+import { createPendingEntry, enrichPendingEntry, listPendingEntries } from '../../db/repositories/pendingEntries';
+import { createTransaction, getTransactionByExternalId, listTransactionsByRange, setTransactionStatus } from '../../db/repositories/transactions';
+import { shiftSeconds } from '../../lib/date';
+import { errorMessage } from '../../lib/errors';
+import {
+  DEDUPE_PENDING_WINDOW_MS, DEDUPE_TRANSACTION_WINDOW_MS, findDuplicate, sourceGroup,
+  type DedupeCandidate, type DedupeTarget,
+} from './dedupe';
+import { resolveDefaultAccountId, resolveDefaultCategoryId, suggestTransferTargetId } from './defaults';
+import { parseAutoEntryEvent } from './parsers/index';
+import { toDedupeType } from './parsers/common';
+import { resolveSource } from './packages';
+import { findMatchingRule, normalizeMatchValue } from './rules';
+import type { AutoEntryEvent, ParsedCandidate, PipelineOutcome } from './types';
+
+export type { PipelineOutcome };
+
+const REFUND_LOOKBACK_SECONDS = 7 * 24 * 3600;
+
+interface RuleEntry {
+  source: AutoEntrySource;
+  type: PendingEntryType;
+  amount: number;
+  merchant: string | null;
+  externalId: string | null;
+  occurredAt: string;
+  categoryHint: string | null;
+}
+
+function toPendingTarget(entry: PendingEntry): DedupeTarget {
+  return {
+    id: entry.id, source: entry.source, type: entry.type, amount: entry.amount,
+    merchant: entry.merchant, externalId: entry.externalId, occurredAt: entry.occurredAt,
+  };
+}
+
+function toTransactionTarget(tx: Transaction): DedupeTarget {
+  return {
+    id: tx.id, source: tx.source, type: tx.type, amount: tx.amount,
+    merchant: tx.merchant, externalId: tx.externalId, occurredAt: tx.occurredAt,
+  };
+}
+
+function enrichFromCandidate(db: AppDb, pending: PendingEntry, candidate: ParsedCandidate): void {
+  enrichPendingEntry(db, pending.id, {
+    merchant: candidate.merchant,
+    externalId: candidate.externalId,
+    categoryHint: candidate.categoryHint,
+  });
+}
+
+/** 回溯 7 天找同来源组、同金额、状态正常的支出流水；商户匹配优先，其次时间最近。 */
+function findRefundOriginal(db: AppDb, candidate: ParsedCandidate, source: AutoEntrySource, occurredAt: string) {
+  const group = sourceGroup(source);
+  if (!group) return null;
+  const startIso = shiftSeconds(occurredAt, -REFUND_LOOKBACK_SECONDS);
+  const endIso = shiftSeconds(occurredAt, 1);
+  const rows = listTransactionsByRange(db, startIso, endIso).filter(
+    (t) => t.type === 'expense' && t.status === 'normal' && sourceGroup(t.source) === group && t.amount === candidate.amount,
+  );
+  if (rows.length === 0) return null;
+  if (candidate.merchant) {
+    const expected = normalizeMatchValue(candidate.merchant);
+    const preferred = rows.find((t) => t.merchant && normalizeMatchValue(t.merchant) === expected);
+    if (preferred) return preferred;
+  }
+  return rows[0];
+}
+
+function resolveRuleCategoryId(db: AppDb, type: 'expense' | 'income', ruleCategoryId: string | null, hint: string | null): string | null {
+  if (ruleCategoryId) {
+    const category = getCategory(db, ruleCategoryId);
+    if (!category || category.kind !== type || category.archived) return null;
+    return category.id;
+  }
+  return resolveDefaultCategoryId(db, type, hint);
+}
+
+function resolveRuleAccountId(db: AppDb, source: AutoEntrySource, ruleAccountId: string | null): string | null {
+  if (ruleAccountId) {
+    const account = getAccount(db, ruleAccountId);
+    if (!account || account.archived) return null;
+    return account.id;
+  }
+  return resolveDefaultAccountId(db, source);
+}
+
+/** 按规则直接落库；规则指向的分类/账户失效时返回 null（降级进待确认）。 */
+function recordWithRule(db: AppDb, entry: RuleEntry, rule: AutoImportRule): Transaction | null {
+  if (entry.type === 'transfer') {
+    const fromAccountId = resolveRuleAccountId(db, entry.source, rule.accountId);
+    if (!fromAccountId) return null;
+    const toAccountId = suggestTransferTargetId(db, fromAccountId, entry.merchant);
+    if (!toAccountId || toAccountId === fromAccountId) return null;
+    return createTransaction(db, {
+      type: 'transfer', amount: entry.amount, categoryId: null, accountId: fromAccountId, toAccountId,
+      occurredAt: entry.occurredAt, note: null, merchant: entry.merchant, source: entry.source,
+      externalId: entry.externalId, status: 'normal', relatedId: null,
+    });
+  }
+  const categoryId = resolveRuleCategoryId(db, entry.type, rule.categoryId, entry.categoryHint);
+  const accountId = resolveRuleAccountId(db, entry.source, rule.accountId);
+  if (!categoryId || !accountId) return null;
+  return createTransaction(db, {
+    type: entry.type, amount: entry.amount, categoryId, accountId, toAccountId: null,
+    occurredAt: entry.occurredAt, note: null, merchant: entry.merchant, source: entry.source,
+    externalId: entry.externalId, status: 'normal', relatedId: null,
+  });
+}
+
+/**
+ * 自动记账主流水线：渠道过滤 → 解析 → 去重 → 退回冲正 → 规则 → 落库或待确认。
+ * 任何异常都转为 failed，不影响其它通知与手动记账。
+ */
+export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): PipelineOutcome {
+  try {
+    const source = resolveSource(event);
+    if (!source) return { kind: 'ignored', reason: 'filtered' };
+    const candidate = parseAutoEntryEvent(event, source);
+    if (!candidate) return { kind: 'ignored', reason: 'unparsed' };
+    const occurredAt = event.postedAt;
+    const dedupeCandidate: DedupeCandidate = {
+      source, type: toDedupeType(candidate.type), amount: candidate.amount,
+      merchant: candidate.merchant, externalId: candidate.externalId, occurredAt,
+    };
+
+    if (candidate.externalId && getTransactionByExternalId(db, candidate.externalId)) {
+      return { kind: 'ignored', reason: 'duplicate' };
+    }
+
+    const pendingEntries = listPendingEntries(db, 'pending');
+    const pendingDup = findDuplicate(dedupeCandidate, pendingEntries.map(toPendingTarget), DEDUPE_PENDING_WINDOW_MS);
+    if (pendingDup) {
+      const existing = pendingEntries.find((p) => p.id === pendingDup.id);
+      if (existing) enrichFromCandidate(db, existing, candidate);
+      return { kind: 'ignored', reason: 'duplicate' };
+    }
+
+    const windowSeconds = DEDUPE_TRANSACTION_WINDOW_MS / 1000;
+    const recent = listTransactionsByRange(
+      db,
+      shiftSeconds(occurredAt, -windowSeconds - 1),
+      shiftSeconds(occurredAt, windowSeconds + 1),
+    );
+    if (findDuplicate(dedupeCandidate, recent.map(toTransactionTarget), DEDUPE_TRANSACTION_WINDOW_MS)) {
+      return { kind: 'ignored', reason: 'duplicate' };
+    }
+
+    if (candidate.type === 'refund') {
+      const original = findRefundOriginal(db, candidate, source, occurredAt);
+      if (original) {
+        const categoryId = resolveDefaultCategoryId(db, 'income', '退款');
+        if (categoryId) {
+          setTransactionStatus(db, original.id, 'refunded');
+          const tx = createTransaction(db, {
+            type: 'income', amount: candidate.amount, categoryId, accountId: original.accountId, toAccountId: null,
+            occurredAt, note: null, merchant: candidate.merchant ?? original.merchant, source,
+            externalId: candidate.externalId, status: 'normal', relatedId: original.id,
+          });
+          return { kind: 'refunded', transactionId: tx.id, originalId: original.id, amount: tx.amount };
+        }
+      }
+    }
+
+    const entryType: PendingEntryType = candidate.type === 'refund' ? 'income' : candidate.type;
+    const categoryHint = candidate.categoryHint ?? (candidate.type === 'refund' ? '退款' : null);
+    const ruleEntry: RuleEntry = {
+      source, type: entryType, amount: candidate.amount, merchant: candidate.merchant,
+      externalId: candidate.externalId, occurredAt, categoryHint,
+    };
+    const rule = findMatchingRule(listAutoImportRules(db), { source, merchant: candidate.merchant });
+    if (rule?.ignore) return { kind: 'ignored', reason: 'rule' };
+    if (rule) {
+      const recorded = recordWithRule(db, ruleEntry, rule);
+      if (recorded) {
+        incrementAutoImportRuleHit(db, rule.id);
+        return { kind: 'recorded', transactionId: recorded.id, amount: recorded.amount, type: entryType };
+      }
+    }
+
+    const pending = createPendingEntry(db, {
+      source, channel: event.channel, type: entryType, amount: candidate.amount, merchant: candidate.merchant,
+      occurredAt, externalId: candidate.externalId, categoryHint,
+    });
+    return { kind: 'pending', pendingId: pending.id, amount: pending.amount, type: pending.type };
+  } catch (error) {
+    return { kind: 'failed', error: errorMessage(error, '自动记账失败') };
+  }
+}

@@ -71,3 +71,9 @@ export function yearRange(year: string): { startIso: string; endIso: string } {
 export function monthKeysOfYear(year: string): string[] {
   return Array.from({ length: 12 }, (_, i) => `${year}-${pad2(i + 1)}`);
 }
+
+/** 在本地 ISO 时间上加减秒数（依赖 Date 对无时区 ISO 字符串按本地时间解析）。 */
+export function shiftSeconds(iso: string, deltaSeconds: number): string {
+  const date = new Date(iso);
+  return toLocalIso(new Date(date.getTime() + deltaSeconds * 1000));
+}
