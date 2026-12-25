@@ -313,11 +313,11 @@ describe('calendar', () => {
     ]);
   });
 
-  it('2026 年 2 月从周日开始，28 天', () => {
+  it('2026 年 2 月从周日开始，28 天，占 5 行', () => {
     const weeks = monthMatrix(2026, 2);
     expect(weeks[0]).toEqual([null, null, null, null, null, null, 1]);
-    expect(weeks.length).toBe(4);
-    expect(weeks[3][6]).toBe(28);
+    expect(weeks.length).toBe(5);
+    expect(weeks[4]).toEqual([23, 24, 25, 26, 27, 28, null]);
   });
 
   it('shiftCalendarMonth 跨年', () => {
