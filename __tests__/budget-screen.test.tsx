@@ -1,0 +1,71 @@
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { DbProvider } from '../src/db/DbProvider';
+import BudgetScreen from '../src/app/(tabs)/budget';
+import { createAccount } from '../src/db/repositories/accounts';
+import { createCategory } from '../src/db/repositories/categories';
+import { saveBudget } from '../src/db/repositories/budgets';
+import { getSetting, setSetting } from '../src/db/repositories/settings';
+import { createTransaction } from '../src/db/repositories/transactions';
+import { toLocalIso } from '../src/lib/date';
+import { createTestDb } from './helpers/testDb';
+
+const mockNavigate = jest.fn();
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: jest.fn(), navigate: mockNavigate, back: jest.fn() }),
+  useFocusEffect: jest.fn(),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+jest.mock('../src/features/budget/notify', () => ({
+  ensureNotificationPermission: jest.fn().mockResolvedValue(true),
+  sendBudgetAlertNotification: jest.fn().mockResolvedValue(true),
+}));
+
+async function setup() {
+  const { db } = await createTestDb();
+  const cash = createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+  const food = createCategory(db, { name: '餐饮', kind: 'expense', icon: '🍜', color: '#F76808' });
+  const now = toLocalIso(new Date());
+  const month = now.slice(0, 7);
+  saveBudget(db, { month, categoryId: null, amount: 20000 });
+  saveBudget(db, { month, categoryId: food.id, amount: 1000 });
+  createTransaction(db, { type: 'expense', amount: 2500, categoryId: food.id, accountId: cash.id, toAccountId: null, occurredAt: now });
+  return { db, month };
+}
+
+describe('预算页', () => {
+  beforeEach(() => mockNavigate.mockClear());
+
+  it('显示总预算与分类预算进度，超支标红', async () => {
+    const { db } = await setup();
+    await render(<DbProvider db={db}><BudgetScreen /></DbProvider>);
+    expect(screen.getByText('总预算')).toBeTruthy();
+    expect(screen.getAllByText('餐饮').length).toBeGreaterThan(0);
+    expect(screen.getByText('超支 ¥15.00')).toBeTruthy();
+    expect(screen.getAllByRole('progressbar')).toHaveLength(2);
+  });
+
+  it('点击预算进入编辑、点击设置预算进入新增', async () => {
+    const { db, month } = await setup();
+    await render(<DbProvider db={db}><BudgetScreen /></DbProvider>);
+    await fireEvent.press(screen.getByLabelText('预算：总预算'));
+    expect(mockNavigate.mock.calls[0][0].pathname).toBe('/budget-edit');
+    expect(mockNavigate.mock.calls[0][0].params.id).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('新增预算'));
+    expect(mockNavigate.mock.calls[1][0]).toEqual({ pathname: '/budget-edit', params: { month } });
+  });
+
+  it('切换提醒开关与修改提醒时间会写入设置', async () => {
+    const { db } = await setup();
+    await render(<DbProvider db={db}><BudgetScreen /></DbProvider>);
+    await fireEvent(screen.getByRole('switch'), 'valueChange', false);
+    expect(getSetting(db, 'budget_reminder_enabled')).toBe('0');
+    await fireEvent.press(screen.getByLabelText('提醒时间'));
+    await fireEvent.changeText(screen.getByLabelText('提醒时间输入'), '09:30');
+    await fireEvent.press(screen.getByLabelText('保存提醒时间'));
+    expect(getSetting(db, 'budget_reminder_time')).toBe('09:30');
+    setSetting(db, 'budget_reminder_enabled', '1');
+  });
+});
