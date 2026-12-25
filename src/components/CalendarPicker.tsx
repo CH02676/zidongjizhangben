@@ -1,26 +1,41 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { monthMatrix, shiftCalendarMonth, WEEKDAY_HEADERS } from '@/lib/calendar';
 import { dayKeyFromParts } from '@/lib/date';
 import { colors, radius, spacing } from '@/theme/tokens';
 
-export function CalendarPicker({ visible, dayKey, onSelect, onClose }: { visible: boolean; dayKey: string; onSelect: (dayKey: string) => void; onClose: () => void }) {
-  const [view, setView] = useState(() => {
-    const [year, month] = dayKey.split('-').map(Number);
+function currentMonth() {
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() + 1 };
+}
+
+function monthOfDayKey(dayKey: string) {
+  const [year, month] = (typeof dayKey === 'string' ? dayKey : '').split('-').map(Number);
+  if (Number.isInteger(year) && Number.isInteger(month) && month >= 1 && month <= 12) {
     return { year, month };
-  });
+  }
+  return currentMonth();
+}
+
+export function CalendarPicker({ visible, dayKey, onSelect, onClose }: { visible: boolean; dayKey: string; onSelect: (dayKey: string) => void; onClose: () => void }) {
+  const [view, setView] = useState(() => monthOfDayKey(dayKey));
+
+  useEffect(() => {
+    if (visible) setView(monthOfDayKey(dayKey));
+  }, [visible, dayKey]);
+
   const weeks = monthMatrix(view.year, view.month);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.card} onPress={() => {}}>
+      <Pressable style={styles.backdrop} accessible={false} onPress={onClose}>
+        <Pressable style={styles.card} accessible={false} onPress={() => {}}>
           <View style={styles.header}>
-            <Pressable accessibilityLabel="上个月" hitSlop={12} onPress={() => setView((v) => shiftCalendarMonth(v.year, v.month, -1))}>
+            <Pressable accessibilityRole="button" accessibilityLabel="上个月" hitSlop={12} onPress={() => setView((v) => shiftCalendarMonth(v.year, v.month, -1))}>
               <Text style={styles.arrow}>‹</Text>
             </Pressable>
             <Text style={styles.title}>{view.year}年{view.month}月</Text>
-            <Pressable accessibilityLabel="下个月" hitSlop={12} onPress={() => setView((v) => shiftCalendarMonth(v.year, v.month, 1))}>
+            <Pressable accessibilityRole="button" accessibilityLabel="下个月" hitSlop={12} onPress={() => setView((v) => shiftCalendarMonth(v.year, v.month, 1))}>
               <Text style={styles.arrow}>›</Text>
             </Pressable>
           </View>
@@ -30,11 +45,18 @@ export function CalendarPicker({ visible, dayKey, onSelect, onClose }: { visible
           {weeks.map((week, wi) => (
             <View key={wi} style={styles.weekRow}>
               {week.map((day, di) => {
-                if (day === null) return <View key={di} style={styles.cell} />;
+                if (day === null) return <View key={`empty-${di}`} style={styles.cell} />;
                 const key = dayKeyFromParts(view.year, view.month, day);
                 const selected = key === dayKey;
                 return (
-                  <Pressable key={di} style={styles.cell} onPress={() => { onSelect(key); onClose(); }}>
+                  <Pressable
+                    key={key}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${view.year}年${view.month}月${day}日`}
+                    accessibilityState={{ selected }}
+                    style={styles.cell}
+                    onPress={() => { onSelect(key); onClose(); }}
+                  >
                     <View style={[styles.dayCircle, selected && styles.dayCircleActive]}>
                       <Text style={[styles.dayText, selected && styles.dayTextActive]}>{day}</Text>
                     </View>
