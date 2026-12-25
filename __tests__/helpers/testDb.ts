@@ -6,15 +6,32 @@ import migrations from '../../drizzle/migrations';
 import * as schema from '../../src/db/schema';
 import type { AppDb } from '../../src/db/types';
 
+const RETURNS_ROWS_RE = /^\s*(select|pragma|with|values)\b|\breturning\b/i;
+
 function makeFakeClient(sqlite: DatabaseSync) {
   const execute = (sql: string, params: unknown[] = []) => {
+    const returnsRows = RETURNS_ROWS_RE.test(sql);
+    if (returnsRows) {
+      const stmt = sqlite.prepare(sql);
+      // Return positional arrays so duplicate column names across joins are preserved.
+      stmt.setReturnArrays(true);
+      const rows = stmt.all(...(params as never[]));
+      const meta = sqlite
+        .prepare('select changes() as changes, last_insert_rowid() as id')
+        .get() as { changes: number; id: number };
+      return {
+        changes: Number(meta.changes),
+        lastInsertRowId: Number(meta.id),
+        getAllSync: () => rows,
+        getFirstSync: () => rows[0] ?? null,
+      };
+    }
     const info = sqlite.prepare(sql).run(...(params as never[]));
-    const rows = () => sqlite.prepare(sql).all(...(params as never[])).map((r) => Object.values(r));
     return {
       changes: Number(info.changes),
       lastInsertRowId: Number(info.lastInsertRowid),
-      getAllSync: () => rows(),
-      getFirstSync: () => rows()[0] ?? null,
+      getAllSync: () => [],
+      getFirstSync: () => null,
     };
   };
   return {

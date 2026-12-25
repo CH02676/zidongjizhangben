@@ -47,6 +47,7 @@
     "preset": "jest-expo",
     "testPathIgnorePatterns": [
       "/node_modules/",
+      "/__rsc_tests__/",
       "<rootDir>/__tests__/helpers/"
     ]
   }
