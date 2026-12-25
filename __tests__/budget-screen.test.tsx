@@ -5,6 +5,7 @@ import { createAccount } from '../src/db/repositories/accounts';
 import { createCategory } from '../src/db/repositories/categories';
 import { saveBudget } from '../src/db/repositories/budgets';
 import { getSetting, setSetting } from '../src/db/repositories/settings';
+import * as settingsRepo from '../src/db/repositories/settings';
 import { createTransaction } from '../src/db/repositories/transactions';
 import { toLocalIso } from '../src/lib/date';
 import { createTestDb } from './helpers/testDb';
@@ -67,5 +68,40 @@ describe('预算页', () => {
     await fireEvent.press(screen.getByLabelText('保存提醒时间'));
     expect(getSetting(db, 'budget_reminder_time')).toBe('09:30');
     setSetting(db, 'budget_reminder_enabled', '1');
+  });
+
+  it('切换提醒开关写入失败时显示错误且可重试', async () => {
+    const { db } = await setup();
+    const spy = jest.spyOn(settingsRepo, 'setSetting').mockImplementation(() => {
+      throw new Error('写入失败');
+    });
+    await render(<DbProvider db={db}><BudgetScreen /></DbProvider>);
+    await fireEvent(screen.getByLabelText('预算提醒开关'), 'valueChange', false);
+    expect(screen.getByText('写入失败')).toBeTruthy();
+    expect(getSetting(db, 'budget_reminder_enabled')).toBeNull();
+
+    spy.mockRestore();
+    await fireEvent(screen.getByLabelText('预算提醒开关'), 'valueChange', false);
+    expect(getSetting(db, 'budget_reminder_enabled')).toBe('0');
+    expect(screen.queryByText('写入失败')).toBeNull();
+  });
+
+  it('保存提醒时间写入失败时显示错误且不关闭弹窗', async () => {
+    const { db } = await setup();
+    const spy = jest.spyOn(settingsRepo, 'setSetting').mockImplementation(() => {
+      throw new Error('写入失败');
+    });
+    await render(<DbProvider db={db}><BudgetScreen /></DbProvider>);
+    await fireEvent.press(screen.getByLabelText('提醒时间'));
+    await fireEvent.changeText(screen.getByLabelText('提醒时间输入'), '09:30');
+    await fireEvent.press(screen.getByLabelText('保存提醒时间'));
+    expect(screen.getByText('写入失败')).toBeTruthy();
+    expect(screen.getByLabelText('提醒时间输入')).toBeTruthy();
+    expect(getSetting(db, 'budget_reminder_time')).toBeNull();
+
+    spy.mockRestore();
+    await fireEvent.press(screen.getByLabelText('保存提醒时间'));
+    expect(getSetting(db, 'budget_reminder_time')).toBe('09:30');
+    expect(screen.queryByLabelText('提醒时间输入')).toBeNull();
   });
 });

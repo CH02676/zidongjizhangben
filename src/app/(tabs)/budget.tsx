@@ -14,6 +14,7 @@ import { formatReminderTime, parseReminderTime } from '@/features/budget/time';
 import { ensureNotificationPermission } from '@/features/budget/notify';
 import { formatMonthTitle, monthKeyOf, shiftMonth, toLocalIso } from '@/lib/date';
 import { formatYuan } from '@/lib/money';
+import { errorMessage } from '@/lib/errors';
 import { useTapGuard } from '@/lib/useTapGuard';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
@@ -51,6 +52,7 @@ export default function BudgetScreen() {
   const [timeModalOpen, setTimeModalOpen] = useState(false);
   const [timeDraft, setTimeDraft] = useState('');
   const [timeError, setTimeError] = useState('');
+  const [reminderError, setReminderError] = useState('');
   useFocusEffect(useCallback(() => { bumpRevision(); }, [bumpRevision]));
 
   const view = useMemo(() => loadBudgetView(db, month, revision), [db, month, revision]);
@@ -91,11 +93,17 @@ export default function BudgetScreen() {
   const hasBudgets = Boolean(overview.total) || overview.categories.length > 0;
 
   const onToggleReminder = (next: boolean) => {
-    setSetting(db, 'budget_reminder_enabled', next ? '1' : '0');
-    bumpRevision();
-    if (next) {
-      // 权限申请失败不影响开关状态
-      ensureNotificationPermission().catch(() => {});
+    const value = next ? '1' : '0';
+    try {
+      setSetting(db, 'budget_reminder_enabled', value);
+      setReminderError('');
+      bumpRevision();
+      if (next) {
+        // 权限申请失败不影响开关状态
+        ensureNotificationPermission().catch(() => {});
+      }
+    } catch (e) {
+      setReminderError(errorMessage(e, '保存失败，请重试'));
     }
   };
 
@@ -105,10 +113,15 @@ export default function BudgetScreen() {
       setTimeError('请输入 00:00 到 23:59 之间的时间');
       return;
     }
-    setSetting(db, 'budget_reminder_time', formatReminderTime(parsed));
-    setTimeError('');
-    setTimeModalOpen(false);
-    bumpRevision();
+    try {
+      setSetting(db, 'budget_reminder_time', formatReminderTime(parsed));
+      setTimeError('');
+      setReminderError('');
+      setTimeModalOpen(false);
+      bumpRevision();
+    } catch (e) {
+      setTimeError(errorMessage(e, '保存失败，请重试'));
+    }
   };
 
   return (
@@ -149,7 +162,7 @@ export default function BudgetScreen() {
         <View style={styles.card}>
           <View style={styles.reminderRow}>
             <Text style={styles.reminderLabel}>预算提醒</Text>
-            <Switch value={reminderEnabled} onValueChange={onToggleReminder} />
+            <Switch accessibilityLabel="预算提醒开关" value={reminderEnabled} onValueChange={onToggleReminder} />
           </View>
           <Pressable
             accessibilityRole="button"
@@ -161,6 +174,7 @@ export default function BudgetScreen() {
             <Text style={styles.reminderValue}>{reminderTime} ›</Text>
           </Pressable>
           <Text style={styles.hint}>达到预算 80% 或超支时，在提醒时间发送本地通知</Text>
+          {reminderError ? <Text style={styles.error}>{reminderError}</Text> : null}
         </View>
       </ScrollView>
 
