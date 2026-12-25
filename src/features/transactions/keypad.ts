@@ -8,19 +8,6 @@ export interface AmountInputState {
   cursor: number;
 }
 
-/** 金额展示的一个字符单元（含千分位逗号、补零的小数位与小数点）。 */
-export interface AmountToken {
-  key: string;
-  char: string;
-  /** 光标位于该字符之前时所对应的原始串下标。 */
-  cursorBefore: number;
-  /** 点击该字符后光标应落到的原始串下标（补零/补点等 ghost 单元落到末尾）。 */
-  cursorAfter: number;
-  pressable: boolean;
-  ghost: boolean;
-  kind: 'digit' | 'dot' | 'comma';
-}
-
 function clampCursor(text: string, cursor: number): number {
   return Math.max(0, Math.min(cursor, text.length));
 }
@@ -92,43 +79,44 @@ export function keypadTextToCents(text: string): number | null {
   return parseYuanToCents(normalized);
 }
 
-/**
- * 把原始输入串展开成可渲染的字符单元：整数加千分位逗号、小数补齐两位（ghost）、
- * 没有小数点时补一个 ghost 小数点。每个单元带有原始串下标，供光标定位与点击定位使用。
- */
-export function amountDisplayTokens(text: string): AmountToken[] {
-  const tokens: AmountToken[] = [];
+export interface AmountSelection {
+  start: number;
+  end: number;
+}
+
+/** 把输入中的原始串格式化为带千分位逗号的展示串（不补小数零）；空串返回空串。 */
+export function formatAmountDisplay(text: string): string {
+  if (text === '') return '';
   const dotIndex = text.indexOf('.');
   const intText = dotIndex >= 0 ? text.slice(0, dotIndex) : text;
-  const decText = dotIndex >= 0 ? text.slice(dotIndex + 1) : '';
-  const end = text.length;
+  const rest = dotIndex >= 0 ? text.slice(dotIndex) : '';
+  return `${intText.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${rest}`;
+}
 
-  if (intText === '') {
-    tokens.push({ key: 'ghost-int', char: '0', cursorBefore: 0, cursorAfter: 0, pressable: true, ghost: true, kind: 'digit' });
-  } else {
-    for (let i = 0; i < intText.length; i++) {
-      const remaining = intText.length - i;
-      if (i > 0 && remaining % 3 === 0) {
-        tokens.push({ key: `comma-${i}`, char: ',', cursorBefore: i, cursorAfter: i, pressable: false, ghost: false, kind: 'comma' });
-      }
-      tokens.push({ key: `int-${i}`, char: intText[i], cursorBefore: i, cursorAfter: i + 1, pressable: true, ghost: false, kind: 'digit' });
-    }
+/** 展示串（带千分位逗号）下标 → 原始串下标。 */
+export function displayIndexToRaw(text: string, displayIndex: number): number {
+  const display = formatAmountDisplay(text);
+  if (display === '') return 0;
+  let raw = 0;
+  let d = 0;
+  const limit = Math.min(displayIndex, display.length);
+  while (d < limit) {
+    if (display[d] !== ',') raw += 1;
+    d += 1;
   }
+  return Math.min(raw, text.length);
+}
 
-  if (dotIndex >= 0) {
-    tokens.push({ key: 'dot', char: '.', cursorBefore: dotIndex, cursorAfter: dotIndex + 1, pressable: true, ghost: false, kind: 'dot' });
-  } else {
-    tokens.push({ key: 'dot-ghost', char: '.', cursorBefore: end, cursorAfter: end, pressable: true, ghost: true, kind: 'dot' });
+/** 原始串下标 → 展示串（带千分位逗号）下标。 */
+export function rawIndexToDisplay(text: string, rawIndex: number): number {
+  const display = formatAmountDisplay(text);
+  if (display === '') return 0;
+  const limit = Math.max(0, Math.min(rawIndex, text.length));
+  let raw = 0;
+  let d = 0;
+  while (d < display.length && raw < limit) {
+    if (display[d] !== ',') raw += 1;
+    d += 1;
   }
-
-  const decStart = dotIndex >= 0 ? dotIndex + 1 : end;
-  for (let j = 0; j < decText.length; j++) {
-    const idx = decStart + j;
-    tokens.push({ key: `dec-${j}`, char: decText[j], cursorBefore: idx, cursorAfter: idx + 1, pressable: true, ghost: false, kind: 'digit' });
-  }
-  const missing = Math.max(0, 2 - decText.length);
-  for (let j = 0; j < missing; j++) {
-    tokens.push({ key: `dec-ghost-${j}`, char: '0', cursorBefore: end, cursorAfter: end, pressable: true, ghost: true, kind: 'digit' });
-  }
-  return tokens;
+  return d;
 }

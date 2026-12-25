@@ -1,7 +1,9 @@
 import {
-  amountDisplayTokens,
   backspaceAtCursor,
+  displayIndexToRaw,
+  formatAmountDisplay,
   insertAtCursor,
+  rawIndexToDisplay,
 } from '../src/features/transactions/keypad';
 
 describe('insertAtCursor', () => {
@@ -47,6 +49,7 @@ describe('insertAtCursor', () => {
 describe('backspaceAtCursor', () => {
   it('删除光标左侧字符', () => {
     expect(backspaceAtCursor('2000', 3)).toEqual({ text: '200', cursor: 2 });
+    expect(backspaceAtCursor('2000', 2)).toEqual({ text: '200', cursor: 1 });
     expect(backspaceAtCursor('12.5', 4)).toEqual({ text: '12.', cursor: 3 });
   });
 
@@ -69,28 +72,40 @@ describe('backspaceAtCursor', () => {
   });
 });
 
-describe('amountDisplayTokens', () => {
-  it('整数加千分位逗号并补齐 .00', () => {
-    expect(amountDisplayTokens('2000').map((t) => t.char)).toEqual(['2', ',', '0', '0', '0', '.', '0', '0']);
-    expect(amountDisplayTokens('2000').slice(5).every((t) => t.ghost)).toBe(true);
+describe('金额展示串与下标映射', () => {
+  it('格式化千分位，不补小数零', () => {
+    expect(formatAmountDisplay('')).toBe('');
+    expect(formatAmountDisplay('25')).toBe('25');
+    expect(formatAmountDisplay('2000')).toBe('2,000');
+    expect(formatAmountDisplay('1234567')).toBe('1,234,567');
+    expect(formatAmountDisplay('2000.5')).toBe('2,000.5');
+    expect(formatAmountDisplay('0.25')).toBe('0.25');
   });
 
-  it('有小数时不补零，ghost 标记正确', () => {
-    const tokens = amountDisplayTokens('12.5');
-    expect(tokens.map((t) => t.char)).toEqual(['1', '2', '.', '5', '0']);
-    expect(tokens.map((t) => t.ghost)).toEqual([false, false, false, false, true]);
+  it('展示下标 → 原始下标（跳过逗号）', () => {
+    expect(displayIndexToRaw('2000', 0)).toBe(0);
+    expect(displayIndexToRaw('2000', 1)).toBe(1);
+    expect(displayIndexToRaw('2000', 2)).toBe(1);
+    expect(displayIndexToRaw('2000', 3)).toBe(2); // 千位后第一个 0（百位）之后
+    expect(displayIndexToRaw('2000', 5)).toBe(4);
+    expect(displayIndexToRaw('2000.5', 6)).toBe(5);
+    expect(displayIndexToRaw('', 0)).toBe(0);
   });
 
-  it('空串显示为 ¥0.00 的 ghost 单元', () => {
-    expect(amountDisplayTokens('').map((t) => t.char)).toEqual(['0', '.', '0', '0']);
-    expect(amountDisplayTokens('').every((t) => t.ghost)).toBe(true);
+  it('原始下标 → 展示下标', () => {
+    expect(rawIndexToDisplay('2000', 0)).toBe(0);
+    expect(rawIndexToDisplay('2000', 1)).toBe(1);
+    expect(rawIndexToDisplay('2000', 2)).toBe(3);
+    expect(rawIndexToDisplay('2000', 4)).toBe(5);
+    expect(rawIndexToDisplay('1234567', 4)).toBe(5);
+    expect(rawIndexToDisplay('', 0)).toBe(0);
   });
 
-  it('每个数字单元带正确原始下标：点击后光标落在该数字之后', () => {
-    const tokens = amountDisplayTokens('2000');
-    const hundredDigit = tokens.find((t) => t.char === '0' && !t.ghost)!; // 百位（第一个 0）
-    expect(hundredDigit.cursorBefore).toBe(1);
-    expect(hundredDigit.cursorAfter).toBe(2);
-    expect(tokens[0]).toMatchObject({ char: '2', cursorBefore: 0, cursorAfter: 1 });
+  it('两个方向的映射互为逆运算', () => {
+    for (const text of ['25', '2000', '1234567', '2000.5', '0.25']) {
+      for (let raw = 0; raw <= text.length; raw++) {
+        expect(displayIndexToRaw(text, rawIndexToDisplay(text, raw))).toBe(raw);
+      }
+    }
   });
 });

@@ -1,53 +1,73 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { amountDisplayTokens } from '@/features/transactions/keypad';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  displayIndexToRaw,
+  formatAmountDisplay,
+  rawIndexToDisplay,
+  type AmountSelection,
+} from '@/features/transactions/keypad';
 import { colors } from '@/theme/tokens';
 
 interface AmountInputProps {
-  text: string;
-  cursor: number;
-  onCursorChange: (cursor: number) => void;
-  fontSize?: number;
+  /** 原始输入串（如 "2000"、"12.5"），不带千分位。 */
+  value: string;
+  /** 选区，使用原始串下标。 */
+  selection: AmountSelection;
+  onSelectionChange: (selection: AmountSelection) => void;
 }
 
 /**
- * 可点击定位光标的金额展示条：¥ + 带千分位的整数 + 两位小数；
- * 光标位置是原始输入串下标，点击某个字符会把光标放到它后面（补零/补点等占位字符放到末尾）。
+ * 金额输入条：用原生 TextInput 承担点击定位光标、拖动选区等交互（系统输入法通过
+ * showSoftInputOnFocus={false} 屏蔽），展示串带千分位逗号并做下标与原串的映射。
  */
-export function AmountInput({ text, cursor, onCursorChange, fontSize = 34 }: AmountInputProps) {
-  const tokens = amountDisplayTokens(text);
-  const clampedCursor = Math.max(0, Math.min(cursor, text.length));
-  const caretIndex = tokens.findIndex((t) => t.cursorBefore >= clampedCursor);
-  const caretHeight = fontSize + 4;
+export function AmountInput({ value, selection, onSelectionChange }: AmountInputProps) {
+  const display = formatAmountDisplay(value);
+  const displaySelection = {
+    start: rawIndexToDisplay(value, selection.start),
+    end: rawIndexToDisplay(value, selection.end),
+  };
+  // 宽度随字符数变化，保证整条居中且点击区域足够大
+  const width = Math.max(display.length, 4) * 24 + 16;
 
   return (
-    <View style={styles.row} accessibilityLabel="金额输入">
-      <Text style={[styles.char, { fontSize, color: colors.text }]}>¥</Text>
-      {tokens.map((token, index) => (
-        <View key={token.key} style={styles.tokenWrap}>
-          {index === caretIndex ? <View testID="amount-caret" style={[styles.caret, { height: caretHeight }]} /> : null}
-          {token.pressable ? (
-            <Pressable
-              testID={`amount-token-${index}`}
-              accessibilityRole="button"
-              accessibilityLabel={`金额 ${token.char}`}
-              hitSlop={6}
-              onPress={() => onCursorChange(token.ghost ? text.length : token.cursorAfter)}
-            >
-              <Text style={[styles.char, { fontSize, color: token.ghost ? colors.textSecondary : colors.text }]}>{token.char}</Text>
-            </Pressable>
-          ) : (
-            <Text style={[styles.char, { fontSize, color: colors.text }]}>{token.char}</Text>
-          )}
-        </View>
-      ))}
-      {caretIndex === -1 ? <View testID="amount-caret" style={[styles.caret, { height: caretHeight }]} /> : null}
+    <View style={styles.row}>
+      <Text style={styles.yen}>¥</Text>
+      <TextInput
+        testID="amount-input"
+        accessibilityLabel="金额输入"
+        value={display}
+        selection={displaySelection}
+        onSelectionChange={(event) => {
+          const sel = event.nativeEvent.selection;
+          onSelectionChange({
+            start: displayIndexToRaw(value, sel.start),
+            end: displayIndexToRaw(value, sel.end),
+          });
+        }}
+        showSoftInputOnFocus={false}
+        caretHidden={false}
+        contextMenuHidden
+        autoCorrect={false}
+        autoCapitalize="none"
+        keyboardType="decimal-pad"
+        placeholder="0.00"
+        placeholderTextColor={colors.textSecondary}
+        maxLength={14}
+        style={[styles.input, { width }]}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'nowrap' },
-  tokenWrap: { flexDirection: 'row', alignItems: 'center' },
-  char: { fontWeight: '700', fontVariant: ['tabular-nums'] },
-  caret: { width: 2, borderRadius: 1, marginHorizontal: 1, backgroundColor: colors.primary },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  yen: { fontSize: 34, fontWeight: '700', color: colors.text, marginRight: 2 },
+  input: {
+    fontSize: 34,
+    fontWeight: '700',
+    color: colors.text,
+    textAlign: 'center',
+    padding: 0,
+    includeFontPadding: false,
+    fontVariant: ['tabular-nums'],
+  },
 });

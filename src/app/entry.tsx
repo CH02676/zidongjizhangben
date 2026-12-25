@@ -44,7 +44,7 @@ export default function EntryScreen() {
     const fen = editing.amount % 100;
     return fen === 0 ? String(yuan) : `${yuan}.${String(fen).padStart(2, '0')}`;
   });
-  const [cursor, setCursor] = useState(() => amountText.length);
+  const [selection, setSelection] = useState(() => ({ start: amountText.length, end: amountText.length }));
   const [categoryId, setCategoryId] = useState<string | null>(editing?.categoryId ?? null);
   const [accountId, setAccountId] = useState<string | null>(() => editing?.accountId ?? listAccounts(db)[0]?.id ?? null);
   const [toAccountId, setToAccountId] = useState<string | null>(editing?.toAccountId ?? null);
@@ -70,9 +70,9 @@ export default function EntryScreen() {
   const amountCents = keypadTextToCents(amountText);
 
   function onKey(key: KeypadKey) {
-    const next = insertAtCursor(amountText, cursor, key);
+    const next = insertAtCursor(amountText, selection.end, key);
     setAmountText(next.text);
-    setCursor(next.cursor);
+    setSelection({ start: next.cursor, end: next.cursor });
     setErrors((e) => ({ ...e, amount: undefined }));
   }
 
@@ -183,7 +183,7 @@ export default function EntryScreen() {
 
         <View style={styles.amountBox}>
           <Text style={styles.amountLabel}>{type === 'transfer' ? '转账金额' : type === 'expense' ? '支出金额' : '收入金额'}</Text>
-          <AmountInput text={amountText} cursor={cursor} onCursorChange={setCursor} />
+          <AmountInput value={amountText} selection={selection} onSelectionChange={setSelection} />
           {errors.amount ? <Text style={styles.error}>{errors.amount}</Text> : null}
         </View>
 
