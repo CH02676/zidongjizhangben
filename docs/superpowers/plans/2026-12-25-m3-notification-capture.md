@@ -1571,7 +1571,7 @@ git add -A && git commit -m "feat: 添加银行与短信解析器及渠道过滤
   - `findDuplicate(candidate, targets: DedupeTarget[], windowMs: number): DedupeTarget | null`
 - 规则：候选与目标都有 `externalId` 时只按单号判定（相同→重复，不同→两笔，不受时间和商户影响）；否则须同来源组、同类型、同金额、商户兼容（任一方为空视为兼容，双方非空需忽略大小写/首尾空格后相等）、发生时间差 ≤ `windowMs`
 
-- [ ] **Step 1: 写去重测试**
+- [x] **Step 1: 写去重测试**
 
 创建 `__tests__/auto-entry-dedupe.test.ts`：
 
@@ -1658,12 +1658,12 @@ describe('去重规则', () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-dedupe.test.ts`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 3: 实现 src/features/auto-entry/dedupe.ts**
+- [x] **Step 3: 实现 src/features/auto-entry/dedupe.ts**
 
 ```ts
 import type { AutoEntrySource, PendingEntryType } from '../../db/types';
@@ -1736,7 +1736,7 @@ export function findDuplicate(candidate: DedupeCandidate, targets: DedupeTarget[
 }
 ```
 
-- [ ] **Step 4: 运行测试与类型检查并提交**
+- [x] **Step 4: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/auto-entry-dedupe.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0

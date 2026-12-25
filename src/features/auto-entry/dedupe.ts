@@ -1,0 +1,68 @@
+import type { AutoEntrySource, PendingEntryType } from '../../db/types';
+
+export const DEDUPE_PENDING_WINDOW_MS = 90_000;
+export const DEDUPE_TRANSACTION_WINDOW_MS = 300_000;
+
+export type SourceGroup = 'wechat' | 'alipay' | 'bank';
+
+export interface DedupeCandidate {
+  source: AutoEntrySource;
+  type: PendingEntryType;
+  amount: number;
+  merchant: string | null;
+  externalId: string | null;
+  occurredAt: string;
+}
+
+export interface DedupeTarget {
+  id: string;
+  source: string;
+  type: string;
+  amount: number;
+  merchant: string | null;
+  externalId: string | null;
+  occurredAt: string;
+}
+
+/** 微信系 / 支付宝系 / 银行-SMS 系分开去重；manual、csv 返回 null（不参与去重）。 */
+export function sourceGroup(source: string): SourceGroup | null {
+  if (source === 'wechat') return 'wechat';
+  if (source === 'alipay') return 'alipay';
+  if (source === 'bank' || source === 'sms') return 'bank';
+  return null;
+}
+
+function normalizeMerchant(value: string | null): string | null {
+  const trimmed = value?.trim().toLowerCase();
+  return trimmed ? trimmed : null;
+}
+
+function merchantsCompatible(a: string | null, b: string | null): boolean {
+  const na = normalizeMerchant(a);
+  const nb = normalizeMerchant(b);
+  if (!na || !nb) return true;
+  return na === nb;
+}
+
+function timeDiffMs(a: string, b: string): number {
+  return Math.abs(new Date(a).getTime() - new Date(b).getTime());
+}
+
+/**
+ * 判断候选与一个已有目标是否重复：
+ * - 双方都有单号时以单号为准（相同 → 重复；不同 → 两笔，不按时间/商户合并）；
+ * - 否则要求同来源组、同方向、同金额、商户兼容，且时间差在窗口内。
+ */
+export function isDuplicateCandidate(candidate: DedupeCandidate, target: DedupeTarget, windowMs: number): boolean {
+  if (candidate.externalId && target.externalId) return candidate.externalId === target.externalId;
+  const group = sourceGroup(candidate.source);
+  if (!group || sourceGroup(target.source) !== group) return false;
+  if (target.type !== candidate.type) return false;
+  if (target.amount !== candidate.amount) return false;
+  if (!merchantsCompatible(candidate.merchant, target.merchant)) return false;
+  return timeDiffMs(candidate.occurredAt, target.occurredAt) <= windowMs;
+}
+
+export function findDuplicate(candidate: DedupeCandidate, targets: DedupeTarget[], windowMs: number): DedupeTarget | null {
+  return targets.find((target) => isDuplicateCandidate(candidate, target, windowMs)) ?? null;
+}
