@@ -1916,11 +1916,11 @@ export function CalendarPicker({ visible, dayKey, onSelect, onClose }: { visible
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable style={styles.card} onPress={() => {}}>
           <View style={styles.header}>
-            <Pressable accessibilityLabel="上个月" hitSlop={12} onPress={() => setView((v) => shiftCalendarMonth(v.year, v.month, -1))}>
+            <Pressable accessibilityRole="button" accessibilityLabel="上个月" hitSlop={12} onPress={() => setView((v) => shiftCalendarMonth(v.year, v.month, -1))}>
               <Text style={styles.arrow}>‹</Text>
             </Pressable>
             <Text style={styles.title}>{view.year}年{view.month}月</Text>
-            <Pressable accessibilityLabel="下个月" hitSlop={12} onPress={() => setView((v) => shiftCalendarMonth(v.year, v.month, 1))}>
+            <Pressable accessibilityRole="button" accessibilityLabel="下个月" hitSlop={12} onPress={() => setView((v) => shiftCalendarMonth(v.year, v.month, 1))}>
               <Text style={styles.arrow}>›</Text>
             </Pressable>
           </View>
@@ -2168,6 +2168,7 @@ export default function TabsLayout() {
 ```tsx
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '@/theme/tokens';
 
 const ITEMS = [
@@ -2177,12 +2178,13 @@ const ITEMS = [
 
 export default function MineScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: insets.top + spacing.lg }]}>
       <Text style={styles.title}>我的</Text>
       <View style={styles.card}>
         {ITEMS.map((item) => (
-          <Pressable key={item.href} style={styles.row} onPress={() => router.push(item.href)}>
+          <Pressable key={item.href} accessibilityRole="button" style={styles.row} onPress={() => router.push(item.href)}>
             <Text style={styles.icon}>{item.icon}</Text>
             <Text style={styles.label}>{item.label}</Text>
             <Text style={styles.chevron}>›</Text>
@@ -2220,11 +2222,11 @@ export function TransactionRow({ item, onPress }: { item: TransactionListItem; o
   const color = item.categoryColor ?? colors.transfer;
   const title = item.categoryName ?? (isTransfer ? `转账到${item.toAccountName ?? '账户'}` : '未分类');
   const subtitle = [item.accountName, item.note].filter(Boolean).join(' · ');
-  const signedCents = item.type === 'expense' ? -item.amount : item.type === 'income' ? item.amount : item.amount;
+  const signedCents = item.type === 'expense' ? -item.amount : item.amount;
   const amountColor = item.type === 'expense' ? colors.text : item.type === 'income' ? colors.income : colors.transfer;
 
   return (
-    <Pressable style={styles.row} onPress={onPress}>
+    <Pressable accessibilityRole="button" style={styles.row} onPress={onPress}>
       <CategoryIcon icon={icon} color={color} />
       <View style={styles.mid}>
         <Text style={styles.title} numberOfLines={1}>{title}</Text>
@@ -2253,6 +2255,7 @@ Run: `rm src/app/index.tsx __tests__/home.test.tsx`
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmountText } from '@/components/AmountText';
 import { EmptyState } from '@/components/EmptyState';
 import { TransactionRow } from '@/components/TransactionRow';
@@ -2265,11 +2268,12 @@ import { formatYuan } from '@/lib/money';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
 
-type Section = DayGroup & { title: string };
+type Section = DayGroup & { data: TransactionListItem[] };
 
 export default function BillHomeScreen() {
   const db = useDb();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const revision = useLedgerStore((s) => s.revision);
   const bumpRevision = useLedgerStore((s) => s.bumpRevision);
   const [month, setMonth] = useState(() => monthKeyOf(toLocalIso(new Date())));
@@ -2286,20 +2290,20 @@ export default function BillHomeScreen() {
     const groups = groupTransactionsByDay(items);
     return {
       summary: getMonthSummary(db, month),
-      sections: groups.map((g) => ({ ...g, title: g.day })),
+      sections: groups.map((g) => ({ ...g, data: g.items })),
     };
   }, [db, month, revision]);
 
   return (
     <View style={styles.screen}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
         <Text style={styles.pageTitle}>账单</Text>
         <View style={styles.monthRow}>
-          <Pressable accessibilityLabel="上个月" hitSlop={12} onPress={() => setMonth((m) => shiftMonth(m, -1))}>
+          <Pressable accessibilityRole="button" accessibilityLabel="上个月" hitSlop={12} onPress={() => setMonth((m) => shiftMonth(m, -1))}>
             <Text style={styles.arrow}>‹</Text>
           </Pressable>
           <Text style={styles.monthText}>{formatMonthTitle(month)}</Text>
-          <Pressable accessibilityLabel="下个月" hitSlop={12} onPress={() => setMonth((m) => shiftMonth(m, 1))}>
+          <Pressable accessibilityRole="button" accessibilityLabel="下个月" hitSlop={12} onPress={() => setMonth((m) => shiftMonth(m, 1))}>
             <Text style={styles.arrow}>›</Text>
           </Pressable>
         </View>
@@ -2339,7 +2343,7 @@ export default function BillHomeScreen() {
         )}
       />
 
-      <Pressable accessibilityLabel="记一笔" style={styles.fab} onPress={() => router.push('/entry')}>
+      <Pressable accessibilityRole="button" accessibilityLabel="记一笔" style={styles.fab} onPress={() => router.push('/entry')}>
         <Text style={styles.fabText}>+</Text>
       </Pressable>
     </View>
@@ -2348,7 +2352,7 @@ export default function BillHomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  header: { paddingHorizontal: spacing.lg, paddingTop: 56, paddingBottom: spacing.md, backgroundColor: colors.bg },
+  header: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, backgroundColor: colors.bg },
   pageTitle: { fontSize: 26, fontWeight: '700', color: colors.text },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: spacing.md, gap: spacing.xl },
   arrow: { fontSize: 26, color: colors.text, lineHeight: 28 },
@@ -2688,6 +2692,7 @@ git add -A && git commit -m "feat: 添加记一笔页面（新增、编辑、删
 import { useCallback } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmountText } from '@/components/AmountText';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { EmptyState } from '@/components/EmptyState';
