@@ -51,9 +51,33 @@ cd .. && npm run check:permissions
 - `src/components/` 设计系统组件
 - `src/components/charts/` 图表组件（react-native-gifted-charts）
 - `src/features/budget/` 预算提醒、通知与时间工具
+- `src/features/auto-entry/` 自动记账：解析器 `parsers/`、渠道过滤 `packages.ts`、去重 `dedupe.ts`、规则匹配 `rules.ts`、默认归类 `defaults.ts`、流水线 `pipeline.ts`、确认/忽略动作 `actions.ts`、根布局监听组件 `AutoEntryListener.tsx`
+- `modules/auto-entry/` 通知监听原生模块（Kotlin `NotificationListenerService`）：只转发微信/支付宝/银行 App 白名单包名的通知，内存队列有界（50 条、不落盘），通过 `onAutoEntryEvent` 事件交给 JS；不解析、不保存原文
 - `src/theme/` 设计 token（颜色、间距、圆角）
 - `src/stores/` Zustand 状态
 - `modules/` 本地 Expo 原生模块（Kotlin）
 - `plugins/` Expo config plugins（Gradle 构建配置、release manifest 权限基线）
 - `scripts/` 校验脚本（如 release 权限检查）
 - `docs/` 设计文档、实施计划、合规草案
+
+## M3 通知监听自动记账
+
+- 入口：「我的 → 自动记账」查看通知使用权状态、开启「去开启通知使用权」、切换通知监听捕获开关，以及进入待确认与规则管理。
+- 首页有待确认时顶部显示入口条；捕获通知后在页面顶部出现 2.5 秒轻提示（已自动记账 / 已捕获待确认 / 已记录退回）。
+- 处理流程：渠道过滤 → 解析（微信、支付宝、银行 App 通知、银行短信）→ 去重（同来源组 + 同金额 + 同方向 + 90 秒；流水 5 分钟；`external_id` 以单号为准）→ 退回冲正 → 规则匹配（ignore 丢弃；命中规则直接落账并累加命中次数）→ 未命中进待确认。
+- 待确认支持逐条确认、修改分类/账户（转账可选择转出/转入账户）、忽略、全部确认；确认后学习商户规则，忽略后写入 ignore 规则；规则管理页可修改分类/账户/忽略或删除规则。
+- 隐私边界：原生层只转发白名单应用通知；通知原文只在内存中参与解析，不落盘、不写日志；数据库只保存金额、商户摘要、单号等解析结果。
+- 测试：`npm test -- --maxWorkers=2`、`npm run typecheck`、`npm run check:permissions`。
+
+### M3 真机验收清单（红米 K70 / Android 16）
+
+1. 安装 debug APK（`adb install -r android/app/build/outputs/apk/debug/app-debug.apk`），Metro 可加载 JS（开发包使用 `adb reverse tcp:8081 tcp:8090` 指向本机 Metro 8090）。
+2. 「我的 → 自动记账」点击「去开启通知使用权」，在系统「通知使用权」页开启「记账本自动记账」；返回页面状态变为「已开启」。
+3. 用微信向个人或商户支付 0.01 元（或在微信支付服务号生成一条支付通知）：页面顶部出现「已捕获 ¥0.01，请确认」，首页出现「1 笔待确认」入口条。
+4. 进入待确认：点「确认」→ 生成流水、规则列表出现该商户规则；再次产生同一商户通知 → 直接落账并提示「已自动记账 ¥x.xx」，规则命中次数 +1。
+5. 进入待确认：点「修改」→ 改分类/账户后「确认并保存」；另起一笔新商户通知 → 点「忽略」→ 规则列表出现「直接忽略」规则；再产生同一商户通知不再进入待确认。
+6. 退款场景：对已落账的微信支出产生「已退回/已退款」通知 → 原流水状态变为已退回，并出现一笔关联的「退款」收入流水。
+7. 转账场景：向个人转账通知首笔进入待确认，默认分类「转账与往来」；信用卡还款/零钱提现等通知记为转账类型，可在待确认编辑页选择转出/转入账户。
+8. 关闭「通知监听捕获」开关后再产生通知 → 不捕获、不提示；重新打开恢复。
+9. 隐私核对：`adb exec-out run-as com.jishib.app cat files/SQLite/jishib.db > .git/sdd/jishib-device.db` 后检查 `pending_entries` / `transactions` 只有解析后的金额、商户、单号，无通知原文；`.git/sdd/` 下的数据库文件不提交。
+10. 重复安装/升级后数据库迁移 0002 成功（应用不崩溃，原有流水保留）。

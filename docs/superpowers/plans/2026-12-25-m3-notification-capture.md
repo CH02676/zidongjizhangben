@@ -5231,7 +5231,7 @@ git add -A && git commit -m "feat: 首页添加待确认入口条与我的页自
 - Produces：可通过全量测试、类型检查、prebuild、release 权限基线检查、Gradle debug 构建与 `expo export` 的 M3 分支
 - Produces：README 的 M3 说明与真机验收清单
 
-- [ ] **Step 1: 全量测试与类型检查**
+- [x] **Step 1: 全量测试与类型检查**
 
 Run:
 ```bash
@@ -5242,7 +5242,7 @@ npm run typecheck 2>&1 | tee .git/sdd/task-14-typecheck.log
 ```
 Expected: 全部测试套件通过（包含原有 46 套件与 M3 新增解析/去重/规则/流水线/动作/桥接/页面测试）；typecheck 退出码 0。若失败，修复后重跑，不要跳过。
 
-- [ ] **Step 2: prebuild 与权限基线检查**
+- [x] **Step 2: prebuild 与权限基线检查**
 
 Run（环境变量同 Task 9）：
 ```bash
@@ -5256,7 +5256,7 @@ npm run check:permissions 2>&1 | tee .git/sdd/task-14-permissions.log
 ```
 Expected: prebuild 成功；`check:permissions` 输出「release 权限基线检查通过」。
 
-- [ ] **Step 3: 确认合并后的 manifest 包含 NotificationListenerService 且 release 不申请 INTERNET**
+- [x] **Step 3: 确认合并后的 manifest 包含 NotificationListenerService 且 release 不申请 INTERNET**
 
 Run:
 ```bash
@@ -5266,7 +5266,7 @@ grep -rn "AutoEntryNotificationListener\|BIND_NOTIFICATION_LISTENER_SERVICE" app
 ```
 Expected: 合并后的 debug manifest 中出现 `expo.modules.autoentry.AutoEntryNotificationListener` 与 `android.permission.BIND_NOTIFICATION_LISTENER_SERVICE`。若路径不同，用 `find app/build/intermediates -name AndroidManifest.xml | xargs grep -l AutoEntryNotificationListener` 查找到实际路径；记录结果即可。
 
-- [ ] **Step 4: 构建 debug APK 并导出 JS bundle**
+- [x] **Step 4: 构建 debug APK 并导出 JS bundle**
 
 Run:
 ```bash
@@ -5278,7 +5278,7 @@ npx expo export --platform android --output-dir .git/sdd/export-m3 2>&1 | tee .g
 ```
 Expected: `BUILD SUCCESSFUL`；APK 存在；export 成功。若 Gradle 因内存失败（paging file / OOM），重试一次 `--no-daemon --max-workers=2`；仍失败则记录完整日志并汇报（不要修改业务代码）。
 
-- [ ] **Step 5: 更新 README**
+- [x] **Step 5: 更新 README**
 
 在 `README.md` 的「目录约定」中追加（或更新）以下条目：
 
@@ -5313,7 +5313,7 @@ Expected: `BUILD SUCCESSFUL`；APK 存在；export 成功。若 Gradle 因内存
 10. 重复安装/升级后数据库迁移 0002 成功（应用不崩溃，原有流水保留）。
 ```
 
-- [ ] **Step 6: 提交 README 变更与验证记录**
+- [x] **Step 6: 提交 README 变更与验证记录**
 
 ```bash
 cd /d/jishib
