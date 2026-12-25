@@ -175,7 +175,12 @@ describe('记一笔页', () => {
       </DbProvider>,
     );
 
-    expect(screen.getByText('¥12.05')).toBeTruthy();
+    // 金额展示条拆成 ¥ + 各字符单元：12.05 应为 1、2、.、0、5 五个非占位字符
+    expect(screen.getByLabelText('金额输入')).toBeTruthy();
+    expect(screen.getByLabelText('金额 1')).toBeTruthy();
+    expect(screen.getByLabelText('金额 2')).toBeTruthy();
+    expect(screen.getByLabelText('金额 5')).toBeTruthy();
+    expect(screen.queryByLabelText('金额占位 0')).toBeNull();
     await fireEvent.press(screen.getByLabelText('保存'));
 
     expect(mockBack).toHaveBeenCalledTimes(1);

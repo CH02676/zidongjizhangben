@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AmountText } from '@/components/AmountText';
+import { AmountInput } from '@/components/AmountInput';
 import { CalendarPicker } from '@/components/CalendarPicker';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { EmptyState } from '@/components/EmptyState';
@@ -14,7 +14,7 @@ import { listCategories } from '@/db/repositories/categories';
 import { createTransaction, deleteTransaction, getTransaction, updateTransaction } from '@/db/repositories/transactions';
 import type { TransactionType } from '@/db/types';
 import { buildCategoryTree } from '@/features/categories/tree';
-import { applyKeypadKey, keypadTextToCents, type KeypadKey } from '@/features/transactions/keypad';
+import { insertAtCursor, keypadTextToCents, type KeypadKey } from '@/features/transactions/keypad';
 import { validateTransactionDraft, type FieldErrors } from '@/features/transactions/validation';
 import { formatDateButton, setDatePart, toLocalIso } from '@/lib/date';
 import { errorMessage } from '@/lib/errors';
@@ -44,6 +44,7 @@ export default function EntryScreen() {
     const fen = editing.amount % 100;
     return fen === 0 ? String(yuan) : `${yuan}.${String(fen).padStart(2, '0')}`;
   });
+  const [cursor, setCursor] = useState(() => amountText.length);
   const [categoryId, setCategoryId] = useState<string | null>(editing?.categoryId ?? null);
   const [accountId, setAccountId] = useState<string | null>(() => editing?.accountId ?? listAccounts(db)[0]?.id ?? null);
   const [toAccountId, setToAccountId] = useState<string | null>(editing?.toAccountId ?? null);
@@ -69,7 +70,9 @@ export default function EntryScreen() {
   const amountCents = keypadTextToCents(amountText);
 
   function onKey(key: KeypadKey) {
-    setAmountText((t) => applyKeypadKey(t, key));
+    const next = insertAtCursor(amountText, cursor, key);
+    setAmountText(next.text);
+    setCursor(next.cursor);
     setErrors((e) => ({ ...e, amount: undefined }));
   }
 
@@ -180,7 +183,7 @@ export default function EntryScreen() {
 
         <View style={styles.amountBox}>
           <Text style={styles.amountLabel}>{type === 'transfer' ? '转账金额' : type === 'expense' ? '支出金额' : '收入金额'}</Text>
-          <AmountText cents={amountCents ?? 0} style={styles.amountValue} />
+          <AmountInput text={amountText} cursor={cursor} onCursorChange={setCursor} />
           {errors.amount ? <Text style={styles.error}>{errors.amount}</Text> : null}
         </View>
 
@@ -334,9 +337,7 @@ const styles = StyleSheet.create({
   scrollContent: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
   segmentWrap: { marginBottom: spacing.md },
   amountBox: { backgroundColor: colors.card, borderRadius: radius.lg, padding: spacing.lg, alignItems: 'center', gap: spacing.xs },
-  amountLabel: { fontSize: 12, color: colors.textSecondary },
-  amountValue: { fontSize: 34, fontWeight: '700', color: colors.text },
-  section: { marginTop: spacing.lg },
+  amountLabel: { fontSize: 12, color: colors.textSecondary },  section: { marginTop: spacing.lg },
   sectionTitle: { fontSize: 13, color: colors.textSecondary, marginBottom: spacing.sm },
   sectionGap: { marginTop: spacing.lg },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
