@@ -1,0 +1,120 @@
+import type { PendingEntryType } from '../../../db/types';
+import type { ParsedCandidate } from '../types';
+
+export type Direction = 'expense' | 'income' | 'refund' | 'pending' | 'unknown';
+
+export function normalizeText(value: string): string {
+  return value.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+const AMOUNT_RE = /(?:[¥￥]\s*|(?:RMB|CNY)\s*)([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?![0-9.])|([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?![0-9.])\s*元/;
+
+/** 从通知文本提取第一处金额并转为整数「分」；无金额或非法返回 null。 */
+export function extractAmountToCents(text: string): number | null {
+  const match = AMOUNT_RE.exec(text);
+  const raw = match?.[1] ?? match?.[2];
+  if (!raw) return null;
+  const [yuanPart, fracPart = ''] = raw.replace(/,/g, '').split('.');
+  const cents = Number(yuanPart) * 100 + Number(fracPart.padEnd(2, '0'));
+  if (!Number.isSafeInteger(cents) || cents <= 0) return null;
+  return cents;
+}
+
+const EXTERNAL_ID_PATTERNS: RegExp[] = [
+  /(?:交易单号|订单号|交易号|流水号|凭证号|单号)[:：\s]*([A-Za-z0-9]{6,})/,
+];
+
+export function extractExternalId(text: string): string | null {
+  for (const pattern of EXTERNAL_ID_PATTERNS) {
+    const match = pattern.exec(text);
+    if (match?.[1]) return match[1];
+  }
+  return null;
+}
+
+const PENDING_RECEIPT_RE = /(请收款|待收款|等待.{0,4}收款|待你收款|待确认收款)/;
+const REFUND_RE = /(已退回|已退还|退回|退还|退款)/;
+const INCOME_RE = /(收款到账|已收款|已收钱|收款成功|收到(?:一笔)?(?:转账|付款|红包)|已收到|入账|收入|转入|来自.+?的(?:付款|转账|红包)|收款\s*[¥￥])/;
+const EXPENSE_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|消费|支出|付款|还款|转账|已转账|转出|取现|提现|你已转账|付款给)/;
+
+/** 方向映射：待收款 / 退回 / 收入 / 支出，按此优先级匹配。 */
+export function classifyDirection(text: string): Direction {
+  if (PENDING_RECEIPT_RE.test(text)) return 'pending';
+  if (REFUND_RE.test(text)) return 'refund';
+  if (INCOME_RE.test(text)) return 'income';
+  if (EXPENSE_RE.test(text)) return 'expense';
+  return 'unknown';
+}
+
+export function cleanMerchant(raw: string): string | null {
+  let value = raw.replace(/^[「“"'【\[]+|[」”"'】\]]+$/g, '').trim();
+  value = value.replace(/(?:的)?(?:转账|付款|支付)$/, '').trim();
+  if (!value) return null;
+  return value.length > 30 ? value.slice(0, 30) : value;
+}
+
+export function extractByPatterns(text: string, patterns: RegExp[]): string | null {
+  for (const pattern of patterns) {
+    const match = pattern.exec(text);
+    const raw = match?.[1]?.trim();
+    if (!raw) continue;
+    const cleaned = cleanMerchant(raw);
+    if (cleaned) return cleaned;
+  }
+  return null;
+}
+
+const SELF_TRANSFER_DIRECT_RE = /(还款|提现|余额宝|零钱通|本人)/;
+
+/** 本人账户关键词 → 内部划转。对「信用卡/花呗」做语境收敛，避免把日常消费误判为转账。 */
+export function detectSelfTransfer(text: string, merchant: string | null): boolean {
+  const combined = `${text} ${merchant ?? ''}`;
+  if (SELF_TRANSFER_DIRECT_RE.test(combined)) return true;
+  if (/花呗/.test(combined) && !/花呗(付款|支付|消费)/.test(combined)) return true;
+  if (/信用卡/.test(combined) && /(转账|转入|转出|充值)/.test(combined)) return true;
+  return false;
+}
+
+export interface BuildCandidateParams {
+  direction: Direction;
+  amount: number;
+  merchant: string | null;
+  externalId: string | null;
+  text: string;
+}
+
+export function buildCandidate(params: BuildCandidateParams): ParsedCandidate | null {
+  const { direction, amount, merchant, externalId, text } = params;
+  if (!Number.isSafeInteger(amount) || amount <= 0) return null;
+  if (direction === 'refund') return { type: 'refund', amount, merchant, externalId, categoryHint: '退款' };
+  if (direction === 'income') return { type: 'income', amount, merchant, externalId, categoryHint: null };
+  if (direction === 'expense') {
+    if (detectSelfTransfer(text, merchant)) return { type: 'transfer', amount, merchant, externalId, categoryHint: '转账与往来' };
+    return {
+      type: 'expense', amount, merchant, externalId,
+      categoryHint: /(转账(?!成功)|汇款)/.test(text) ? '转账与往来' : null,
+    };
+  }
+  return null;
+}
+
+export interface CandidateFromTextParams {
+  text: string;
+  merchantPatterns: RegExp[];
+}
+
+/** 解析器公共收尾：提取金额/方向/商户/单号并构造候选；不满足条件返回 null。 */
+export function buildCandidateFromText(params: CandidateFromTextParams): ParsedCandidate | null {
+  const { text, merchantPatterns } = params;
+  const amount = extractAmountToCents(text);
+  if (amount === null) return null;
+  const direction = classifyDirection(text);
+  if (direction === 'unknown' || direction === 'pending') return null;
+  const merchant = extractByPatterns(text, merchantPatterns);
+  const externalId = extractExternalId(text);
+  return buildCandidate({ direction, amount, merchant, externalId, text });
+}
+
+export function toDedupeType(type: ParsedCandidate['type']): PendingEntryType {
+  return type === 'refund' ? 'income' : type;
+}

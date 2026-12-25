@@ -1,6 +1,6 @@
 # M3 通知监听与自动记账 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 交付通知监听自动记账闭环：原生 `NotificationListenerService` 采集微信/支付宝/银行 App 通知 → 纯函数解析器 → 去重 → 规则匹配（忽略/自动落账）→ 未命中进入待确认 → 待确认页确认/修改/忽略/批量确认 → 规则学习与规则管理；首页待确认入口条；捕获轻提示；自动记账状态页。
 
@@ -105,7 +105,7 @@ README.md                           M3 说明与真机验收清单
 - Produces 交易仓储：`TransactionInput` 增加可选字段 `source?`、`externalId?`、`merchant?`、`status?`、`relatedId?`；`getTransactionByExternalId(db, externalId): Transaction | null`；`setTransactionStatus(db, id, status): void`
 - 说明：`pending_entries` 比设计文档多一列 `category_hint`（解析得到的分类名提示，如「转账与往来」「退款」），用于确认时的默认分类与待确认展示；仍不存任何原文
 
-- [ ] **Step 1: 在 src/db/schema.ts 末尾追加两张表**
+- [x] **Step 1: 在 src/db/schema.ts 末尾追加两张表**
 
 在 `schema.ts` 的 import 中已包含 `index, integer, sqliteTable, text, uniqueIndex`，无需新增 import。在 `budgets` 定义后追加：
 
@@ -153,7 +153,7 @@ export const autoImportRules = sqliteTable(
 );
 ```
 
-- [ ] **Step 2: 在 src/db/types.ts 追加类型并扩展 TransactionInput**
+- [x] **Step 2: 在 src/db/types.ts 追加类型并扩展 TransactionInput**
 
 把 `TransactionInput` 替换为：
 
@@ -233,7 +233,7 @@ export interface AutoImportRuleInput {
 }
 ```
 
-- [ ] **Step 3: 扩展 src/db/repositories/transactions.ts**
+- [x] **Step 3: 扩展 src/db/repositories/transactions.ts**
 
 在 `TRANSACTION_TYPES` 常量下方新增：
 
@@ -288,7 +288,7 @@ export function setTransactionStatus(db: AppDb, id: string, status: string): voi
 }
 ```
 
-- [ ] **Step 4: 生成迁移**
+- [x] **Step 4: 生成迁移**
 
 Run:
 ```bash
@@ -298,7 +298,7 @@ npx drizzle-kit generate --name auto_import
 ```
 Expected: 新增 `drizzle/0002_auto_import.sql`（含 `CREATE TABLE pending_entries`、`CREATE TABLE auto_import_rules`、两个 pending 索引、`CREATE UNIQUE INDEX uq_auto_import_rules_source_type_value`、`idx_auto_import_rules_match_value`）；生成 `drizzle/meta/0002_snapshot.json`；`drizzle/meta/_journal.json` 与 `drizzle/migrations.js` 包含 `m0002`。若 drizzle-kit 未自动更新 `drizzle/migrations.js`，按现有格式补上 `import m0002 from './0002_auto_import.sql';` 与 `m0002`。
 
-- [ ] **Step 5: 更新迁移测试**
+- [x] **Step 5: 更新迁移测试**
 
 把 `__tests__/db-migrate.test.ts` 的第一个用例替换为：
 
@@ -320,7 +320,7 @@ Expected: 新增 `drizzle/0002_auto_import.sql`（含 `CREATE TABLE pending_entr
   });
 ```
 
-- [ ] **Step 6: 写交易仓储扩展的失败测试**
+- [x] **Step 6: 写交易仓储扩展的失败测试**
 
 创建 `__tests__/transactions-auto-fields.test.ts`：
 
@@ -381,7 +381,7 @@ describe('transactions 自动记账字段', () => {
 });
 ```
 
-- [ ] **Step 7: 运行测试与类型检查并提交**
+- [x] **Step 7: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/db-migrate.test.ts __tests__/transactions-auto-fields.test.ts __tests__/transactions-repo.test.ts && npm run typecheck`
 Expected: 全部 PASS，typecheck 退出码 0（既有的 `expense-analysis` 等测试若不涉及新字段应仍然通过；`createTransaction` 旧行为不变）
@@ -414,7 +414,7 @@ git add -A && git commit -m "feat: 添加待确认与自动导入规则表及迁
   - `incrementAutoImportRuleHit(db, id): void`
   - `deleteAutoImportRule(db, id): void`
 
-- [ ] **Step 1: 写 pendingEntries 仓储测试**
+- [x] **Step 1: 写 pendingEntries 仓储测试**
 
 创建 `__tests__/pending-entries-repo.test.ts`：
 
@@ -485,12 +485,12 @@ describe('pendingEntries 仓库', () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `npx jest __tests__/pending-entries-repo.test.ts`
 Expected: FAIL，找不到模块 `../src/db/repositories/pendingEntries`
 
-- [ ] **Step 3: 实现 src/db/repositories/pendingEntries.ts**
+- [x] **Step 3: 实现 src/db/repositories/pendingEntries.ts**
 
 ```ts
 import { asc, desc, eq, sql } from 'drizzle-orm';
@@ -572,7 +572,7 @@ export function enrichPendingEntry(db: AppDb, id: string, patch: PendingEntryEnr
 }
 ```
 
-- [ ] **Step 4: 写 autoImportRules 仓储测试**
+- [x] **Step 4: 写 autoImportRules 仓储测试**
 
 创建 `__tests__/auto-import-rules-repo.test.ts`：
 
@@ -646,12 +646,12 @@ describe('autoImportRules 仓库', () => {
 });
 ```
 
-- [ ] **Step 5: 运行确认失败**
+- [x] **Step 5: 运行确认失败**
 
 Run: `npx jest __tests__/auto-import-rules-repo.test.ts`
 Expected: FAIL，找不到模块
 
-- [ ] **Step 6: 实现 src/db/repositories/autoImportRules.ts**
+- [x] **Step 6: 实现 src/db/repositories/autoImportRules.ts**
 
 ```ts
 import { and, desc, eq } from 'drizzle-orm';
@@ -754,7 +754,7 @@ export function deleteAutoImportRule(db: AppDb, id: string): void {
 
 注意：`assertRuleInput` 返回校验后的 `matchValue`，`upsertAutoImportRule` 用它作为唯一键值；`upsert` 时 `ignore` 规则不校验 categoryId/accountId（会被清空）。测试里 `upsert` 的 `source: 'bad' as never` 会先抛「来源不正确」。
 
-- [ ] **Step 7: 运行测试与类型检查并提交**
+- [x] **Step 7: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/pending-entries-repo.test.ts __tests__/auto-import-rules-repo.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
@@ -779,7 +779,7 @@ git add -A && git commit -m "feat: 添加待确认与自动导入规则仓储"
 - Produces `alipay.ts`：`parseAlipayEvent(input: ParserInput): ParsedCandidate | null`（标题匹配 `/支付宝|付款成功|收款到账|转账成功|退款/`）
 - 说明：本人账户关键词判定做了语境收敛（避免把「信用卡消费」「花呗付款」误判为转账）：「还款/提现/余额宝/零钱通/本人」直接命中；「花呗」仅在不含「花呗付款/花呗支付/花呗消费」时命中；「信用卡」仅在同时出现「转账/转入/转出/充值」时命中（`信用卡还款` 由「还款」命中）
 
-- [ ] **Step 1: 创建 src/features/auto-entry/types.ts**
+- [x] **Step 1: 创建 src/features/auto-entry/types.ts**
 
 ```ts
 import type { PendingEntryType } from '../../db/types';
@@ -818,7 +818,7 @@ export type PipelineOutcome =
   | { kind: 'failed'; error: string };
 ```
 
-- [ ] **Step 2: 写公共解析工具测试**
+- [x] **Step 2: 写公共解析工具测试**
 
 创建 `__tests__/auto-entry-parser-common.test.ts`：
 
@@ -930,7 +930,7 @@ describe('解析器公共工具', () => {
 });
 ```
 
-- [ ] **Step 3: 写微信与支付宝解析器测试**
+- [x] **Step 3: 写微信与支付宝解析器测试**
 
 创建 `__tests__/auto-entry-parser-wechat.test.ts`：
 
@@ -1046,12 +1046,12 @@ describe('支付宝通知解析器', () => {
 });
 ```
 
-- [ ] **Step 4: 运行确认失败**
+- [x] **Step 4: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-parser-common.test.ts __tests__/auto-entry-parser-wechat.test.ts __tests__/auto-entry-parser-alipay.test.ts`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 5: 实现 src/features/auto-entry/parsers/common.ts**
+- [x] **Step 5: 实现 src/features/auto-entry/parsers/common.ts**
 
 ```ts
 import type { PendingEntryType } from '../../../db/types';
@@ -1176,7 +1176,7 @@ export function toDedupeType(type: ParsedCandidate['type']): PendingEntryType {
 }
 ```
 
-- [ ] **Step 6: 实现微信与支付宝解析器**
+- [x] **Step 6: 实现微信与支付宝解析器**
 
 `src/features/auto-entry/parsers/wechat.ts`：
 
@@ -1236,7 +1236,7 @@ export function parseAlipayEvent(input: ParserInput): ParsedCandidate | null {
 }
 ```
 
-- [ ] **Step 7: 运行测试与类型检查并提交**
+- [x] **Step 7: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/auto-entry-parser-common.test.ts __tests__/auto-entry-parser-wechat.test.ts __tests__/auto-entry-parser-alipay.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
