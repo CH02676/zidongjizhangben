@@ -22,11 +22,13 @@ const CMAKE_JOB_POOL_ARGUMENTS = [
   '"-DCMAKE_JOB_POOLS=compile=2"',
   '"-DCMAKE_JOB_POOL_COMPILE=compile"',
 ];
-const EXTERNAL_NATIVE_BUILD_BLOCK = `        externalNativeBuild {
-            cmake {
-                arguments ${CMAKE_JOB_POOL_ARGUMENTS.join(', ')}
-            }
-        }`;
+const EXTERNAL_NATIVE_BUILD_LINES = [
+  'externalNativeBuild {',
+  '    cmake {',
+  `        arguments ${CMAKE_JOB_POOL_ARGUMENTS.join(', ')}`,
+  '    }',
+  '}',
+];
 
 function lowMemoryEnabled() {
   const raw = (process.env.JISHIB_GRADLE_LOW_MEMORY || '').trim().toLowerCase();
@@ -60,11 +62,16 @@ function applyCmakeJobPools(contents) {
   if (!lowMemoryEnabled() || contents.includes('CMAKE_JOB_POOLS')) {
     return contents;
   }
-  const marker = /^([ \t]*)defaultConfig\s*\{[ \t]*$/m;
+  // \r? 兼容 CRLF 换行；复用 defaultConfig 行的缩进，避免不同模板缩进下错位
+  const marker = /^([ \t]*)defaultConfig[ \t]*\{\r?$/m;
   if (!marker.test(contents)) {
     return contents;
   }
-  return contents.replace(marker, (line) => `${line}\n${EXTERNAL_NATIVE_BUILD_BLOCK}`);
+  const eol = contents.includes('\r\n') ? '\r\n' : '\n';
+  return contents.replace(marker, (line, indent) => {
+    const inserted = EXTERNAL_NATIVE_BUILD_LINES.map((l) => `${indent}${l}`).join(eol);
+    return `${line.replace(/\r$/, '')}${eol}${inserted}`;
+  });
 }
 
 module.exports = function withAndroidBuildConfig(config) {
