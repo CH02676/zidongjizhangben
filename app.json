@@ -26,7 +26,18 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26,
+            "cmakeVersion": "3.31.6",
+            "buildArchs": ["arm64-v8a"]
+          }
+        }
+      ],
+      "./plugins/with-android-build-config.js"
     ],
     "experiments": {
       "typedRoutes": true,

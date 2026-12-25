@@ -17,6 +17,19 @@
 | `npm start` | 启动 Metro |
 | `npm run android` | 构建并安装 development build 到连接的设备 |
 
+## Android 构建
+
+```bash
+npx expo prebuild --platform android --clean
+cd android && ./gradlew assembleDebug
+```
+
+- 最低支持 Android 8.0（API 26），由 `app.json` 中 `expo-build-properties` 的 `android.minSdkVersion` 设置。
+- 构建配置通过仓库内配置固化，`prebuild --clean` 后自动写入 `android/gradle.properties`：
+  - `expo-build-properties`：`minSdkVersion: 26`、`cmakeVersion: "3.31.6"`（自带支持 Windows 长路径的 Ninja，需 `sdkmanager "cmake;3.31.6"` 安装）、`buildArchs: ["arm64-v8a"]`
+  - `plugins/with-android-build-config.js`：低内存 Windows 机器所需的 Gradle 内存、单 worker 与 Kotlin in-process 参数
+- 默认只构建 `arm64-v8a`（覆盖现代真机）。如需其它 ABI（如 x86_64 模拟器），可在命令行覆盖：`./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a,x86_64`；内存紧张时建议逐个 ABI 构建。
+
 ## 目录约定
 
 - `src/app/` expo-router 页面与路由
