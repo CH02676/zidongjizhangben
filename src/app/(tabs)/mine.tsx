@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '@/theme/tokens';
 
 const ITEMS = [
@@ -9,12 +10,13 @@ const ITEMS = [
 
 export default function MineScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: insets.top + spacing.lg }]}>
       <Text style={styles.title}>我的</Text>
       <View style={styles.card}>
         {ITEMS.map((item) => (
-          <Pressable key={item.href} style={styles.row} onPress={() => router.push(item.href)}>
+          <Pressable key={item.href} accessibilityRole="button" style={styles.row} onPress={() => router.push(item.href)}>
             <Text style={styles.icon}>{item.icon}</Text>
             <Text style={styles.label}>{item.label}</Text>
             <Text style={styles.chevron}>›</Text>

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmountText } from '@/components/AmountText';
 import { EmptyState } from '@/components/EmptyState';
 import { TransactionRow } from '@/components/TransactionRow';
@@ -13,11 +14,12 @@ import { formatYuan } from '@/lib/money';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
 
-type Section = DayGroup & { title: string };
+type Section = DayGroup & { data: TransactionListItem[] };
 
 export default function BillHomeScreen() {
   const db = useDb();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const revision = useLedgerStore((s) => s.revision);
   const bumpRevision = useLedgerStore((s) => s.bumpRevision);
   const [month, setMonth] = useState(() => monthKeyOf(toLocalIso(new Date())));
@@ -34,20 +36,20 @@ export default function BillHomeScreen() {
     const groups = groupTransactionsByDay(items);
     return {
       summary: getMonthSummary(db, month),
-      sections: groups.map((g) => ({ ...g, title: g.day })),
+      sections: groups.map((g) => ({ ...g, data: g.items })),
     };
   }, [db, month, revision]);
 
   return (
     <View style={styles.screen}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
         <Text style={styles.pageTitle}>账单</Text>
         <View style={styles.monthRow}>
-          <Pressable accessibilityLabel="上个月" hitSlop={12} onPress={() => setMonth((m) => shiftMonth(m, -1))}>
+          <Pressable accessibilityRole="button" accessibilityLabel="上个月" hitSlop={12} onPress={() => setMonth((m) => shiftMonth(m, -1))}>
             <Text style={styles.arrow}>‹</Text>
           </Pressable>
           <Text style={styles.monthText}>{formatMonthTitle(month)}</Text>
-          <Pressable accessibilityLabel="下个月" hitSlop={12} onPress={() => setMonth((m) => shiftMonth(m, 1))}>
+          <Pressable accessibilityRole="button" accessibilityLabel="下个月" hitSlop={12} onPress={() => setMonth((m) => shiftMonth(m, 1))}>
             <Text style={styles.arrow}>›</Text>
           </Pressable>
         </View>
@@ -87,7 +89,7 @@ export default function BillHomeScreen() {
         )}
       />
 
-      <Pressable accessibilityLabel="记一笔" style={styles.fab} onPress={() => router.push('/entry')}>
+      <Pressable accessibilityRole="button" accessibilityLabel="记一笔" style={styles.fab} onPress={() => router.push('/entry')}>
         <Text style={styles.fabText}>+</Text>
       </Pressable>
     </View>
@@ -96,7 +98,7 @@ export default function BillHomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  header: { paddingHorizontal: spacing.lg, paddingTop: 56, paddingBottom: spacing.md, backgroundColor: colors.bg },
+  header: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, backgroundColor: colors.bg },
   pageTitle: { fontSize: 26, fontWeight: '700', color: colors.text },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: spacing.md, gap: spacing.xl },
   arrow: { fontSize: 26, color: colors.text, lineHeight: 28 },
