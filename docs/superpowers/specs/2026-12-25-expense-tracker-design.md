@@ -83,7 +83,8 @@ docs/                    设计文档、计划、合规草案
 
 分层规则：
 
-- `features/*` 与 `lib/*` 不直接依赖 React Native 原生 API，便于 Jest 单测。- 所有数据库写入经 `db/repositories/*`，页面不直接拼 SQL。
+- `features/*` 与 `lib/*` 不直接依赖 React Native 原生 API，便于 Jest 单测。
+- 所有数据库写入经 `db/repositories/*`，页面不直接拼 SQL。
 - 原生层只负责「采集与转发事件」，解析、去重、落库规则全部在 TypeScript 层（可单测）。
 - 四个自动捕获通道各自独立模块与独立 feature flag，可单独关闭后打包。
 
