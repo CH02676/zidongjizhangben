@@ -4,13 +4,15 @@ import { DbProvider } from '../src/db/DbProvider';
 import BudgetScreen from '../src/app/(tabs)/budget';
 import { createAccount } from '../src/db/repositories/accounts';
 import { createCategory } from '../src/db/repositories/categories';
-import { saveBudget } from '../src/db/repositories/budgets';
+import { listBudgets, saveBudget } from '../src/db/repositories/budgets';
 import { getSetting, setSetting } from '../src/db/repositories/settings';
 import * as settingsRepo from '../src/db/repositories/settings';
 import { createTransaction } from '../src/db/repositories/transactions';
 import {
+  cancelBudgetAlertNotifications,
   ensureNotificationPermission,
   getNotificationPermissionStatus,
+  sendBudgetAlertNotification,
 } from '../src/features/budget/notify';
 import { toLocalIso } from '../src/lib/date';
 import { createTestDb } from './helpers/testDb';
@@ -38,6 +40,8 @@ jest.mock('../src/features/budget/notify', () => ({
 
 const mockEnsurePermission = ensureNotificationPermission as jest.Mock;
 const mockGetPermissionStatus = getNotificationPermissionStatus as jest.Mock;
+const mockCancel = cancelBudgetAlertNotifications as jest.Mock;
+const mockSend = sendBudgetAlertNotification as jest.Mock;
 
 async function setup() {
   const { db } = await createTestDb();
@@ -56,6 +60,8 @@ describe('预算页', () => {
     mockNavigate.mockClear();
     mockEnsurePermission.mockReset().mockResolvedValue(true);
     mockGetPermissionStatus.mockReset().mockResolvedValue('granted');
+    mockCancel.mockReset().mockResolvedValue(undefined);
+    mockSend.mockReset().mockResolvedValue(true);
   });
 
   it('显示总预算与分类预算进度，超支标红', async () => {
@@ -122,6 +128,19 @@ describe('预算页', () => {
     await fireEvent.press(screen.getByLabelText('保存提醒时间'));
     expect(getSetting(db, 'budget_reminder_time')).toBe('09:30');
     expect(screen.queryByLabelText('提醒时间输入')).toBeNull();
+  });
+
+  it('修改提醒时间后按新时间重排当月已挂起通知', async () => {
+    const { db, month } = await setup();
+    const foodBudget = listBudgets(db, month).find((b) => b.categoryId !== null);
+    await render(<DbProvider db={db}><BudgetScreen /></DbProvider>);
+    await fireEvent.press(screen.getByLabelText('提醒时间'));
+    await fireEvent.changeText(screen.getByLabelText('提醒时间输入'), '09:30');
+    await fireEvent.press(screen.getByLabelText('保存提醒时间'));
+    await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
+    expect(mockCancel).toHaveBeenCalledWith({ month });
+    expect(mockSend.mock.calls[0][1]).toBe('09:30');
+    expect(getSetting(db, `budget_alert:${month}:${foodBudget!.id}:exceeded`)).toBe('1');
   });
 
   it('权限未决定且提醒开启时聚焦后请求通知权限', async () => {

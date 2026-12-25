@@ -40,3 +40,19 @@ export async function triggerBudgetAlerts(db: AppDb, month: string, now: Date = 
     return 0;
   }
 }
+
+/** 提醒时间变更后重新调度：取消该月已挂起通知并清除标记，再按当前状态与最新时间重新排期。 */
+export async function rescheduleBudgetReminders(db: AppDb, month: string, now: Date = new Date()): Promise<number> {
+  try {
+    const { cancelBudgetAlertNotifications } = await loadNotify();
+    await cancelBudgetAlertNotifications({ month });
+  } catch {
+    // 取消失败不阻断重新调度
+  }
+  try {
+    deleteSettingsWithPrefix(db, `budget_alert:${month}:`);
+  } catch {
+    return 0;
+  }
+  return triggerBudgetAlerts(db, month, now);
+}
