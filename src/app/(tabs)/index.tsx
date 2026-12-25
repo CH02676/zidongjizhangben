@@ -12,6 +12,7 @@ import { groupTransactionsByDay, type DayGroup } from '@/features/transactions/g
 import { formatDayTitle, formatMonthTitle, monthKeyOf, monthRange, shiftMonth, toLocalIso } from '@/lib/date';
 import { formatYuan } from '@/lib/money';
 import { useLedgerStore } from '@/stores/ledger';
+import { useTapGuard } from '@/lib/useTapGuard';
 import { colors, radius, spacing } from '@/theme/tokens';
 
 type Section = DayGroup & { data: TransactionListItem[] };
@@ -44,6 +45,7 @@ export default function BillHomeScreen() {
   const db = useDb();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const allowTap = useTapGuard();
   const revision = useLedgerStore((s) => s.revision);
   const bumpRevision = useLedgerStore((s) => s.bumpRevision);
   const [month, setMonth] = useState(() => monthKeyOf(toLocalIso(new Date())));
@@ -101,11 +103,11 @@ export default function BillHomeScreen() {
           </View>
         )}
         renderItem={({ item }) => (
-          <TransactionRow item={item} onPress={() => router.push({ pathname: '/entry', params: { id: item.id } })} />
+          <TransactionRow item={item} onPress={() => { const key = `/entry:${item.id}`; if (allowTap(key)) router.navigate({ pathname: '/entry', params: { id: item.id } }); }} />
         )}
       />
 
-      <Pressable accessibilityRole="button" accessibilityLabel="记一笔" style={styles.fab} onPress={() => router.push('/entry')}>
+      <Pressable accessibilityRole="button" accessibilityLabel="记一笔" android_ripple={{ color: 'rgba(255,255,255,0.35)', borderless: false }} style={styles.fab} onPress={() => { if (allowTap('/entry')) router.navigate('/entry'); }}>
         <Text style={styles.fabText}>+</Text>
       </Pressable>
     </View>

@@ -14,7 +14,7 @@ export function TransactionRow({ item, onPress }: { item: TransactionListItem; o
   const amountColor = item.type === 'expense' ? colors.expense : item.type === 'income' ? colors.income : colors.transfer;
 
   return (
-    <Pressable accessibilityRole="button" style={styles.row} onPress={onPress}>
+    <Pressable accessibilityRole="button" android_ripple={{ color: colors.border }} style={styles.row} onPress={onPress}>
       <CategoryIcon icon={icon} color={color} />
       <View style={styles.mid}>
         <Text style={styles.title} numberOfLines={1}>{title}</Text>
