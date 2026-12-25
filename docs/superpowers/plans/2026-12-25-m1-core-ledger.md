@@ -1040,7 +1040,7 @@ describe('accounts 仓库', () => {
   });
 
   it('更新与归档', async () => {
-    const { db, a1 } = await setup();
+    const { db, a1, a2 } = await setup();
     updateAccount(db, a1.id, { name: '新现金', type: 'cash', initialBalance: -500 });
     const updated = getAccount(db, a1.id);
     expect(updated?.name).toBe('新现金');
@@ -1141,11 +1141,11 @@ export function listAccountsWithBalances(db: AppDb): AccountWithBalance[] {
     select sum(case
       when t.type = 'income' then t.amount
       when t.type = 'expense' then -t.amount
-      when t.type = 'transfer' and t.account_id = ${accounts.id} then -t.amount
-      when t.type = 'transfer' and t.to_account_id = ${accounts.id} then t.amount
+      when t.type = 'transfer' and t.account_id = "accounts"."id" then -t.amount
+      when t.type = 'transfer' and t.to_account_id = "accounts"."id" then t.amount
       else 0 end)
     from transactions t
-    where t.account_id = ${accounts.id} or t.to_account_id = ${accounts.id}
+    where t.account_id = "accounts"."id" or t.to_account_id = "accounts"."id"
   ), 0)`;
   return db
     .select({ ...getTableColumns(accounts), balance })
