@@ -1260,7 +1260,7 @@ git add -A && git commit -m "feat: 添加微信与支付宝通知解析器"
 - Produces `packages.ts`：`WECHAT_PACKAGE`、`ALIPAY_PACKAGE`、`BANK_PACKAGES`、`resolveSourceFromPackage(packageName): AutoEntrySource | null`、`resolveSource(event: Pick<AutoEntryEvent, 'channel' | 'packageName' | 'sender' | 'text'>): AutoEntrySource | null`
 - 包名前缀与 Kotlin 侧 `AutoEntryPackages` 保持一致（Task 9）
 
-- [ ] **Step 1: 写银行通知解析器测试**
+- [x] **Step 1: 写银行通知解析器测试**
 
 创建 `__tests__/auto-entry-parser-bank.test.ts`：
 
@@ -1305,7 +1305,7 @@ describe('银行 App 通知解析器', () => {
 });
 ```
 
-- [ ] **Step 2: 写短信解析器测试**
+- [x] **Step 2: 写短信解析器测试**
 
 创建 `__tests__/auto-entry-parser-sms.test.ts`：
 
@@ -1363,7 +1363,7 @@ describe('银行短信解析器', () => {
 });
 ```
 
-- [ ] **Step 3: 写渠道过滤与分发测试**
+- [x] **Step 3: 写渠道过滤与分发测试**
 
 创建 `__tests__/auto-entry-packages.test.ts`：
 
@@ -1400,12 +1400,12 @@ describe('渠道过滤', () => {
 });
 ```
 
-- [ ] **Step 4: 运行确认失败**
+- [x] **Step 4: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-parser-bank.test.ts __tests__/auto-entry-parser-sms.test.ts __tests__/auto-entry-packages.test.ts`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 5: 实现 bank.ts、sms.ts、parsers/index.ts、packages.ts**
+- [x] **Step 5: 实现 bank.ts、sms.ts、parsers/index.ts、packages.ts**
 
 `src/features/auto-entry/parsers/bank.ts`：
 
@@ -1543,7 +1543,7 @@ export function resolveSource(event: SourceResolveEvent): AutoEntrySource | null
 }
 ```
 
-- [ ] **Step 6: 运行测试与类型检查并提交**
+- [x] **Step 6: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/auto-entry-parser-bank.test.ts __tests__/auto-entry-parser-sms.test.ts __tests__/auto-entry-packages.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
