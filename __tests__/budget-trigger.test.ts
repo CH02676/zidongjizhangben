@@ -1,0 +1,44 @@
+import { createAccount } from '../src/db/repositories/accounts';
+import { createCategory } from '../src/db/repositories/categories';
+import { listBudgets, saveBudget } from '../src/db/repositories/budgets';
+import { setSetting, getSetting } from '../src/db/repositories/settings';
+import { createTransaction } from '../src/db/repositories/transactions';
+import { triggerBudgetAlerts } from '../src/features/budget/trigger';
+import { createTestDb } from './helpers/testDb';
+
+const mockSend = jest.fn();
+jest.mock('../src/features/budget/notify', () => ({
+  sendBudgetAlertNotification: (...args: unknown[]) => mockSend(...args),
+}));
+
+describe('triggerBudgetAlerts', () => {
+  beforeEach(() => mockSend.mockReset().mockResolvedValue(true));
+
+  it('超过阈值时调用通知并记录已提醒；关闭提醒时不发送', async () => {
+    const { db } = await createTestDb();
+    const cash = createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+    const food = createCategory(db, { name: '餐饮', kind: 'expense' });
+    createTransaction(db, { type: 'expense', amount: 9000, categoryId: food.id, accountId: cash.id, toAccountId: null, occurredAt: '2026-12-10T12:00:00' });
+    saveBudget(db, { month: '2026-12', categoryId: null, amount: 10000 });
+    expect(await triggerBudgetAlerts(db, '2026-12')).toBe(1);
+    expect(mockSend).toHaveBeenCalledTimes(1);
+    expect(mockSend.mock.calls[0][1]).toBe('20:00');
+    expect(getSetting(db, 'budget_alert:2026-12:' + listBudgets(db, '2026-12')[0].id + ':warning')).toBe('1');
+    expect(await triggerBudgetAlerts(db, '2026-12')).toBe(0);
+  });
+
+  it('读取自定义提醒时间；关闭开关后不发送', async () => {
+    const { db } = await createTestDb();
+    const cash = createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+    const food = createCategory(db, { name: '餐饮', kind: 'expense' });
+    createTransaction(db, { type: 'expense', amount: 9000, categoryId: food.id, accountId: cash.id, toAccountId: null, occurredAt: '2026-12-10T12:00:00' });
+    saveBudget(db, { month: '2026-12', categoryId: null, amount: 10000 });
+    setSetting(db, 'budget_reminder_time', '09:30');
+    setSetting(db, 'budget_reminder_enabled', '0');
+    expect(await triggerBudgetAlerts(db, '2026-12')).toBe(0);
+    expect(mockSend).not.toHaveBeenCalled();
+    setSetting(db, 'budget_reminder_enabled', '1');
+    expect(await triggerBudgetAlerts(db, '2026-12')).toBe(1);
+    expect(mockSend.mock.calls[0][1]).toBe('09:30');
+  });
+});

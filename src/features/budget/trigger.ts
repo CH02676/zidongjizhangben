@@ -1,0 +1,29 @@
+import type { AppDb } from '../../db/types';
+import { getSetting } from '../../db/repositories/settings';
+import { checkBudgetAlerts } from './alerts';
+
+export const DEFAULT_REMINDER_TIME = '20:00';
+
+/** 动态加载通知模块；Jest 的 CJS 环境未启用原生动态 import 时回退到 require（同样可被 jest.mock 拦截）。 */
+async function loadNotify(): Promise<typeof import('./notify')> {
+  try {
+    return await import('./notify');
+  } catch {
+    return require('./notify') as typeof import('./notify');
+  }
+}
+
+/** 预算提醒入口：任何异常都不影响记账主流程。 */
+export async function triggerBudgetAlerts(db: AppDb, month: string, now: Date = new Date()): Promise<number> {
+  try {
+    if (getSetting(db, 'budget_reminder_enabled') === '0') return 0;
+    const reminderTime = getSetting(db, 'budget_reminder_time') ?? DEFAULT_REMINDER_TIME;
+    const { sendBudgetAlertNotification } = await loadNotify();
+    const sent = await checkBudgetAlerts(db, month, async (alert) => {
+      await sendBudgetAlertNotification(alert, reminderTime, now);
+    });
+    return sent.length;
+  } catch {
+    return 0;
+  }
+}
