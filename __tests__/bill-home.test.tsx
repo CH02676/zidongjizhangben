@@ -3,14 +3,16 @@ import { DbProvider } from '../src/db/DbProvider';
 import BillHomeScreen from '../src/app/(tabs)/index';
 import { createAccount } from '../src/db/repositories/accounts';
 import { createCategory } from '../src/db/repositories/categories';
+import { createPendingEntry } from '../src/db/repositories/pendingEntries';
 import { createTransaction } from '../src/db/repositories/transactions';
 import { formatMonthTitle, monthKeyOf, shiftMonth, toLocalIso } from '../src/lib/date';
 import { createTestDb } from './helpers/testDb';
 
 let mockFocusCallback: (() => void) | undefined;
+const mockNavigate = jest.fn();
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: jest.fn(), navigate: jest.fn(), back: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), navigate: mockNavigate, back: jest.fn() }),
   useFocusEffect: (callback: () => void) => {
     mockFocusCallback = callback;
   },
@@ -22,6 +24,7 @@ jest.mock('react-native-safe-area-context', () => ({
 describe('账单首页', () => {
   beforeEach(() => {
     mockFocusCallback = undefined;
+    mockNavigate.mockClear();
   });
 
   it('有流水时按日分组渲染分类、备注与金额', async () => {
@@ -175,5 +178,27 @@ describe('账单首页', () => {
     expect(screen.getByText('¥12.00')).toBeTruthy();
     // 流水行与结余卡均为 -¥12.00
     expect(screen.getAllByText('-¥12.00').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('有待确认时显示入口条，点击进入待确认页', async () => {
+    const { db } = await createTestDb();
+    createPendingEntry(db, {
+      source: 'wechat', channel: 'notification', type: 'expense', amount: 1250, merchant: '美团',
+      occurredAt: toLocalIso(new Date()), externalId: null, categoryHint: null,
+    });
+    createPendingEntry(db, {
+      source: 'alipay', channel: 'notification', type: 'income', amount: 500, merchant: null,
+      occurredAt: toLocalIso(new Date()), externalId: null, categoryHint: null,
+    });
+    await render(<DbProvider db={db}><BillHomeScreen /></DbProvider>);
+    expect(screen.getByText('2 笔待确认')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('待确认 2 笔'));
+    expect(mockNavigate).toHaveBeenCalledWith('/pending');
+  });
+
+  it('没有待确认时不显示入口条，已忽略的不计入', async () => {
+    const { db } = await createTestDb();
+    await render(<DbProvider db={db}><BillHomeScreen /></DbProvider>);
+    expect(screen.queryByText(/笔待确认/)).toBeNull();
   });
 });

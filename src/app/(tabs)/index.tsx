@@ -6,6 +6,7 @@ import { AmountText } from '@/components/AmountText';
 import { EmptyState } from '@/components/EmptyState';
 import { TransactionRow } from '@/components/TransactionRow';
 import { useDb } from '@/db/DbProvider';
+import { countPendingEntries } from '@/db/repositories/pendingEntries';
 import { getMonthSummary, listTransactionsByRange } from '@/db/repositories/transactions';
 import type { AppDb, TransactionListItem } from '@/db/types';
 import { groupTransactionsByDay, type DayGroup } from '@/features/transactions/groupByDay';
@@ -19,11 +20,13 @@ type Section = DayGroup & { data: TransactionListItem[] };
 interface MonthView {
   summary: { income: number; expense: number; balance: number };
   sections: Section[];
+  pendingCount: number;
 }
 
 const EMPTY_MONTH_VIEW: MonthView = {
   summary: { income: 0, expense: 0, balance: 0 },
   sections: [],
+  pendingCount: 0,
 };
 
 /**
@@ -38,6 +41,7 @@ export function loadMonthView(db: AppDb, month: string, revision: number): Month
   return {
     summary: getMonthSummary(db, month),
     sections: groups.map((g) => ({ ...g, data: g.items })),
+    pendingCount: countPendingEntries(db),
   };
 }
 
@@ -56,7 +60,7 @@ export default function BillHomeScreen() {
     }, [bumpRevision]),
   );
 
-  const { summary, sections } = useMemo(() => loadMonthView(db, month, revision), [db, month, revision]);
+  const { summary, sections, pendingCount } = useMemo(() => loadMonthView(db, month, revision), [db, month, revision]);
 
   return (
     <View style={styles.screen}>
@@ -87,6 +91,20 @@ export default function BillHomeScreen() {
           <AmountText cents={summary.balance} style={styles.summaryBalance} />
         </View>
       </View>
+
+      {pendingCount > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`待确认 ${pendingCount} 笔`}
+          android_ripple={{ color: colors.border }}
+          style={styles.pendingBanner}
+          onPress={() => { if (allowTap('/pending')) router.navigate('/pending'); }}
+        >
+          <View style={styles.pendingDot} />
+          <Text style={styles.pendingText}>{pendingCount} 笔待确认</Text>
+          <Text style={styles.pendingAction}>去确认 ›</Text>
+        </Pressable>
+      ) : null}
 
       <SectionList<TransactionListItem, Section>
         sections={sections}
@@ -127,6 +145,10 @@ const styles = StyleSheet.create({
   summaryExpense: { fontSize: 17, fontWeight: '700', color: colors.expense },
   summaryIncome: { fontSize: 17, fontWeight: '700', color: colors.income },
   summaryBalance: { fontSize: 17, fontWeight: '700', color: colors.primary },
+  pendingBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, marginBottom: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, backgroundColor: colors.card, borderRadius: radius.lg },
+  pendingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger },
+  pendingText: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text },
+  pendingAction: { fontSize: 13, fontWeight: '600', color: colors.primary },
   listContent: { paddingBottom: 96 },
   emptyContainer: { flexGrow: 1, justifyContent: 'center' },
   dayHeader: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xs, backgroundColor: colors.bg },

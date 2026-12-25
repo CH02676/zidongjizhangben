@@ -33,4 +33,12 @@ describe('我的页', () => {
     expect(mockNavigate).toHaveBeenCalledTimes(1);
     expect(mockNavigate).toHaveBeenCalledWith('/accounts');
   });
+
+  it('点击自动记账与规则管理分别跳转', async () => {
+    await render(<MineScreen />);
+    await fireEvent.press(screen.getByText('自动记账'));
+    expect(mockNavigate).toHaveBeenCalledWith('/auto-entry');
+    await fireEvent.press(screen.getByText('规则管理'));
+    expect(mockNavigate).toHaveBeenCalledWith('/auto-rules');
+  });
 });

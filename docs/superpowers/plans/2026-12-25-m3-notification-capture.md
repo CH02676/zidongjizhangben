@@ -5085,7 +5085,7 @@ git add -A && git commit -m "feat: 添加自动记账状态页与规则管理页
 - UI：`pendingCount > 0` 时在汇总卡与流水列表之间显示入口条（`accessibilityLabel={`待确认 ${pendingCount} 笔`}`，文案 `${pendingCount} 笔待确认` + `去确认 ›`，红点），点击经 `useTapGuard` 跳转 `/pending`；无待确认时不渲染
 - 「我的」页 ITEMS 追加：`{ icon: '🤖', label: '自动记账', href: '/auto-entry' }`、`{ icon: '🧠', label: '规则管理', href: '/auto-rules' }`
 
-- [ ] **Step 1: 更新 bill-home 测试**
+- [x] **Step 1: 更新 bill-home 测试**
 
 在 `__tests__/bill-home.test.tsx` 顶部：
 - 新增 `const mockNavigate = jest.fn();`
@@ -5121,7 +5121,7 @@ git add -A && git commit -m "feat: 添加自动记账状态页与规则管理页
 
 （第二个用例可再覆写：创建一条 pending 后调用 `ignorePendingEntry(db, id)` 再渲染，确认不显示入口条。）
 
-- [ ] **Step 2: 更新 mine 测试**
+- [x] **Step 2: 更新 mine 测试**
 
 在 `__tests__/mine.test.tsx` 末尾追加：
 
@@ -5135,12 +5135,12 @@ git add -A && git commit -m "feat: 添加自动记账状态页与规则管理页
   });
 ```
 
-- [ ] **Step 3: 运行确认失败**
+- [x] **Step 3: 运行确认失败**
 
 Run: `npx jest __tests__/bill-home.test.tsx __tests__/mine.test.tsx`
 Expected: FAIL（入口条与入口项不存在；`loadMonthView` 无 pendingCount 不影响编译，测试失败在断言）
 
-- [ ] **Step 4: 修改首页 index.tsx**
+- [x] **Step 4: 修改首页 index.tsx**
 
 - import 区新增 `import { countPendingEntries } from '@/db/repositories/pendingEntries';`
 - 把 `MonthView` 与 `EMPTY_MONTH_VIEW` 替换为：
@@ -5197,7 +5197,7 @@ const EMPTY_MONTH_VIEW: MonthView = {
   pendingAction: { fontSize: 13, fontWeight: '600', color: colors.primary },
 ```
 
-- [ ] **Step 5: 修改 mine.tsx**
+- [x] **Step 5: 修改 mine.tsx**
 
 把 `ITEMS` 替换为：
 
@@ -5210,7 +5210,7 @@ const ITEMS = [
 ] as const;
 ```
 
-- [ ] **Step 6: 运行测试与类型检查并提交**
+- [x] **Step 6: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/bill-home.test.tsx __tests__/mine.test.tsx && npm run typecheck`
 Expected: PASS，typecheck 0
