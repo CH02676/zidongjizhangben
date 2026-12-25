@@ -3,6 +3,7 @@ import { createCategory, setCategoryArchived } from '../src/db/repositories/cate
 import { getAutoImportRule, upsertAutoImportRule } from '../src/db/repositories/autoImportRules';
 import { listPendingEntries } from '../src/db/repositories/pendingEntries';
 import { createTransaction, getTransaction } from '../src/db/repositories/transactions';
+import { confirmPendingEntry } from '../src/features/auto-entry/actions';
 import { processAutoEntryEvent } from '../src/features/auto-entry/pipeline';
 import type { AutoEntryEvent } from '../src/features/auto-entry/types';
 import { createTestDb } from './helpers/testDb';
@@ -71,20 +72,30 @@ describe('自动记账流水线', () => {
     expect(listPendingEntries(db, 'pending')).toHaveLength(1);
   });
 
-  it('与最近 5 分钟流水去重；单号与历史流水重复也忽略', async () => {
+  it('同金额历史流水不再按时间合并；单号与历史流水重复仍忽略', async () => {
     const { db, wechat, other } = await setup();
     createTransaction(db, {
       type: 'expense', amount: 1250, categoryId: other.id, accountId: wechat.id, toAccountId: null,
       occurredAt: '2026-12-25T11:58:00', source: 'wechat', merchant: null,
     });
-    expect(processAutoEntryEvent(db, wechatEvent({ postedAt: '2026-12-25T12:00:00' }))).toEqual({ kind: 'ignored', reason: 'duplicate' });
-    expect(listPendingEntries(db, 'pending')).toHaveLength(0);
+    expect(processAutoEntryEvent(db, wechatEvent({ postedAt: '2026-12-25T12:00:00' }))).toMatchObject({ kind: 'pending' });
+    expect(listPendingEntries(db, 'pending')).toHaveLength(1);
 
     createTransaction(db, {
       type: 'expense', amount: 8800, categoryId: other.id, accountId: wechat.id, toAccountId: null,
       occurredAt: '2026-12-20T10:00:00', source: 'wechat', externalId: '420000999999', merchant: null,
     });
     expect(processAutoEntryEvent(db, wechatEvent({ text: '已支付¥88.00，交易单号 420000999999' }))).toEqual({ kind: 'ignored', reason: 'duplicate' });
+  });
+
+  it('已确认的同金额流水不会吞掉 5 分钟内的下一笔同金额支付', async () => {
+    const { db } = await setup();
+    const first = processAutoEntryEvent(db, wechatEvent({ postedAt: '2026-12-25T12:00:00' }));
+    expect(first).toMatchObject({ kind: 'pending' });
+    confirmPendingEntry(db, first.kind === 'pending' ? first.pendingId : '');
+    const second = processAutoEntryEvent(db, wechatEvent({ postedAt: '2026-12-25T12:04:00' }));
+    expect(second).toMatchObject({ kind: 'pending', amount: 1250, type: 'expense' });
+    expect(listPendingEntries(db, 'pending')).toHaveLength(1);
   });
 
   it('待确认先缺商户后补全：重复通知合并时保留更完整信息', async () => {

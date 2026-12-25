@@ -1,6 +1,7 @@
 import type { AutoEntrySource, PendingEntryType } from '../../db/types';
 
 export const DEDUPE_PENDING_WINDOW_MS = 90_000;
+/** 历史 5 分钟流水时间窗口常量；主流水线已不再用金额+时间合并已落账流水，仅保留给纯函数测试/后续渠道使用。 */
 export const DEDUPE_TRANSACTION_WINDOW_MS = 300_000;
 
 export type SourceGroup = 'wechat' | 'alipay' | 'bank';

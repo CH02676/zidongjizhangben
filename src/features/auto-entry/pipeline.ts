@@ -7,7 +7,7 @@ import { createTransaction, getTransactionByExternalId, listTransactionsByRange,
 import { shiftSeconds } from '../../lib/date';
 import { errorMessage } from '../../lib/errors';
 import {
-  DEDUPE_PENDING_WINDOW_MS, DEDUPE_TRANSACTION_WINDOW_MS, findDuplicate, sourceGroup,
+  DEDUPE_PENDING_WINDOW_MS, findDuplicate, sourceGroup,
   type DedupeCandidate, type DedupeTarget,
 } from './dedupe';
 import { resolveDefaultAccountId, resolveDefaultCategoryId, suggestTransferTargetId } from './defaults';
@@ -35,13 +35,6 @@ function toPendingTarget(entry: PendingEntry): DedupeTarget {
   return {
     id: entry.id, source: entry.source, type: entry.type, amount: entry.amount,
     merchant: entry.merchant, externalId: entry.externalId, occurredAt: entry.occurredAt,
-  };
-}
-
-function toTransactionTarget(tx: Transaction): DedupeTarget {
-  return {
-    id: tx.id, source: tx.source, type: tx.type, amount: tx.amount,
-    merchant: tx.merchant, externalId: tx.externalId, occurredAt: tx.occurredAt,
   };
 }
 
@@ -140,16 +133,7 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
       return { kind: 'ignored', reason: 'duplicate' };
     }
 
-    const windowSeconds = DEDUPE_TRANSACTION_WINDOW_MS / 1000;
-    const recent = listTransactionsByRange(
-      db,
-      shiftSeconds(occurredAt, -windowSeconds - 1),
-      shiftSeconds(occurredAt, windowSeconds + 1),
-    );
-    if (findDuplicate(dedupeCandidate, recent.map(toTransactionTarget), DEDUPE_TRANSACTION_WINDOW_MS)) {
-      return { kind: 'ignored', reason: 'duplicate' };
-    }
-
+    // 只按单号与未确认待确认去重；同金额的下一笔支付可能是真实交易，不能按时间窗口吞掉。
     if (candidate.type === 'refund') {
       const original = findRefundOriginal(db, candidate, source, occurredAt);
       if (original) {
