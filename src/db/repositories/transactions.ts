@@ -7,19 +7,40 @@ import { monthRange, toLocalIso } from '../../lib/date';
 
 const toAccounts = alias(accounts, 'to_accounts');
 
-function assertValidInput(input: TransactionInput): void {
+const TRANSACTION_TYPES: readonly string[] = ['expense', 'income', 'transfer'];
+const OCCURRED_AT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
+
+function accountExists(db: AppDb, id: string): boolean {
+  return Boolean(db.select({ id: accounts.id }).from(accounts).where(eq(accounts.id, id)).get());
+}
+
+function assertValidInput(db: AppDb, input: TransactionInput): void {
+  if (!TRANSACTION_TYPES.includes(input.type)) throw new Error('交易类型不正确');
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new Error('金额必须大于 0');
   if (!input.occurredAt) throw new Error('缺少发生时间');
+  if (!OCCURRED_AT_RE.test(input.occurredAt)) throw new Error('发生时间格式不正确');
   if (input.type === 'transfer') {
+    if (!input.accountId) throw new Error('请选择转出账户');
     if (!input.toAccountId) throw new Error('请选择转入账户');
     if (input.toAccountId === input.accountId) throw new Error('转出和转入账户不能相同');
-  } else if (!input.categoryId) {
-    throw new Error('请选择分类');
+    if (!accountExists(db, input.accountId)) throw new Error('账户不存在');
+    if (!accountExists(db, input.toAccountId)) throw new Error('账户不存在');
+    return;
   }
+  if (!input.accountId) throw new Error('请选择账户');
+  if (!input.categoryId) throw new Error('请选择分类');
+  if (!accountExists(db, input.accountId)) throw new Error('账户不存在');
+  const category = db
+    .select({ kind: categories.kind })
+    .from(categories)
+    .where(eq(categories.id, input.categoryId))
+    .get();
+  if (!category) throw new Error('分类不存在');
+  if (category.kind !== input.type) throw new Error('分类类型与交易类型不匹配');
 }
 
 export function createTransaction(db: AppDb, input: TransactionInput): Transaction {
-  assertValidInput(input);
+  assertValidInput(db, input);
   const now = toLocalIso(new Date());
   const row: Transaction = {
     id: newId(), type: input.type, amount: input.amount,
@@ -39,7 +60,8 @@ export function getTransaction(db: AppDb, id: string): Transaction | null {
 }
 
 export function updateTransaction(db: AppDb, id: string, input: TransactionInput): void {
-  assertValidInput(input);
+  if (!getTransaction(db, id)) throw new Error('记录不存在');
+  assertValidInput(db, input);
   db.update(transactions)
     .set({
       type: input.type, amount: input.amount,
@@ -54,6 +76,7 @@ export function updateTransaction(db: AppDb, id: string, input: TransactionInput
 }
 
 export function deleteTransaction(db: AppDb, id: string): void {
+  if (!getTransaction(db, id)) throw new Error('记录不存在');
   db.delete(transactions).where(eq(transactions.id, id)).run();
 }
 

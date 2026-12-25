@@ -125,3 +125,25 @@ describe('测试数据库伪客户端', () => {
     expect(selectedTx).toEqual(insertedTx);
   });
 });
+
+describe('测试数据库事务', () => {
+  it('db.transaction 内出现约束错误时回滚此前插入的行', async () => {
+    const { db } = await createTestDb();
+    expect(() =>
+      db.transaction((tx) => {
+        tx.insert(accounts).values(account('acc-1')).run();
+        tx.insert(accounts).values(account('acc-1')).run();
+      }),
+    ).toThrow(/UNIQUE constraint failed: accounts\.id/);
+    expect(db.select().from(accounts).all()).toEqual([]);
+  });
+
+  it('事务内无错误时提交全部写入', async () => {
+    const { db } = await createTestDb();
+    db.transaction((tx) => {
+      tx.insert(accounts).values(account('acc-1')).run();
+      tx.insert(accounts).values(account('acc-2')).run();
+    });
+    expect(db.select().from(accounts).all()).toHaveLength(2);
+  });
+});
