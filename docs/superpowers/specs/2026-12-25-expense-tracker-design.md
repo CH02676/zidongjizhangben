@@ -56,27 +56,28 @@
 ## 4. 总体架构
 
 ```
-app/                     expo-router 页面与路由
-  (tabs)/                账单 / 统计 / 预算 / 我的
-  entry.tsx              记一笔全屏弹层
-  onboarding/            首次启动与权限引导向导
-features/
-  transactions/          流水用例：新增、编辑、删除、查询
-  accounts/  categories/  budgets/  recurring/
-  stats/                 统计聚合
-  auto-entry/            解析器规则、去重、待确认、规则学习
-  csv-import/            CSV 导入与对账
-  backup/                备份导出/恢复
-  privacy/               隐私中心、协议同意
-  entitlements/          功能权限抽象（付费预留）
-db/
-  schema.ts              Drizzle 表定义
-  migrations/            迁移
-  repositories/          各表读写封装
-native/                  Kotlin 模块（无障碍、通知监听、短信、前台服务）
-components/              设计系统组件
-lib/                     金额、日期、结果类型等纯函数
-stores/                  Zustand
+src/                     源码根目录（Expo SDK 58 default 模板约定，`@/*` 指向 `src/*`）
+  app/                   expo-router 页面与路由
+    (tabs)/              账单 / 统计 / 预算 / 我的
+    entry.tsx            记一笔全屏弹层
+    onboarding/          首次启动与权限引导向导
+  features/
+    transactions/        流水用例：新增、编辑、删除、查询
+    accounts/  categories/  budgets/  recurring/
+    stats/               统计聚合
+    auto-entry/          解析器规则、去重、待确认、规则学习
+    csv-import/          CSV 导入与对账
+    backup/              备份导出/恢复
+    privacy/             隐私中心、协议同意
+    entitlements/        功能权限抽象（付费预留）
+  db/
+    schema.ts            Drizzle 表定义
+    migrations/          迁移
+    repositories/        各表读写封装
+  components/            设计系统组件
+  lib/                   金额、日期、结果类型等纯函数
+  stores/                Zustand
+modules/                 本地 Expo 原生模块（Kotlin：无障碍、通知监听、短信、前台服务）
 docs/                    设计文档、计划、合规草案
 ```
 
