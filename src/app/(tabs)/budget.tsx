@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CategoryIcon } from '@/components/CategoryIcon';
@@ -9,9 +9,13 @@ import { useDb } from '@/db/DbProvider';
 import { getBudgetOverview, type BudgetOverview, type BudgetProgressItem } from '@/db/repositories/budgets';
 import { getSetting, setSetting } from '@/db/repositories/settings';
 import type { AppDb } from '@/db/types';
-import { DEFAULT_REMINDER_TIME } from '@/features/budget/trigger';
+import { DEFAULT_REMINDER_TIME, triggerBudgetAlerts } from '@/features/budget/trigger';
 import { formatReminderTime, parseReminderTime } from '@/features/budget/time';
-import { ensureNotificationPermission } from '@/features/budget/notify';
+import {
+  ensureNotificationPermission,
+  getNotificationPermissionStatus,
+  type NotificationPermissionStatus,
+} from '@/features/budget/notify';
 import { formatMonthTitle, monthKeyOf, shiftMonth, toLocalIso } from '@/lib/date';
 import { formatYuan } from '@/lib/money';
 import { errorMessage } from '@/lib/errors';
@@ -41,6 +45,20 @@ function statusColor(item: BudgetProgressItem): string {
   return colors.primary;
 }
 
+/** 读取通知权限状态；未决定且提醒已开启时请求一次并重新读取，异常统一吞掉。 */
+async function resolvePermissionStatus(enabled: boolean): Promise<NotificationPermissionStatus> {
+  try {
+    let status = await getNotificationPermissionStatus();
+    if (status === 'undetermined' && enabled) {
+      await ensureNotificationPermission();
+      status = await getNotificationPermissionStatus();
+    }
+    return status;
+  } catch {
+    return 'unavailable';
+  }
+}
+
 export default function BudgetScreen() {
   const db = useDb();
   const router = useRouter();
@@ -53,7 +71,25 @@ export default function BudgetScreen() {
   const [timeDraft, setTimeDraft] = useState('');
   const [timeError, setTimeError] = useState('');
   const [reminderError, setReminderError] = useState('');
-  useFocusEffect(useCallback(() => { bumpRevision(); }, [bumpRevision]));
+  const [permissionStatus, setPermissionStatus] = useState<NotificationPermissionStatus>('unavailable');
+  const activeRef = useRef(true);
+
+  useEffect(() => {
+    activeRef.current = true;
+    return () => { activeRef.current = false; };
+  }, []);
+
+  const refreshPermission = useCallback(async (enabled: boolean) => {
+    const status = await resolvePermissionStatus(enabled);
+    if (activeRef.current) setPermissionStatus(status);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      bumpRevision();
+      void refreshPermission(getSetting(db, 'budget_reminder_enabled') !== '0');
+    }, [bumpRevision, db, refreshPermission]),
+  );
 
   const view = useMemo(() => loadBudgetView(db, month, revision), [db, month, revision]);
   const { overview, reminderEnabled, reminderTime } = view;
@@ -100,8 +136,9 @@ export default function BudgetScreen() {
       bumpRevision();
       if (next) {
         // 权限申请失败不影响开关状态
-        ensureNotificationPermission().catch(() => {});
+        void refreshPermission(true);
       }
+      void triggerBudgetAlerts(db, month);
     } catch (e) {
       setReminderError(errorMessage(e, '保存失败，请重试'));
     }
@@ -174,6 +211,17 @@ export default function BudgetScreen() {
             <Text style={styles.reminderValue}>{reminderTime} ›</Text>
           </Pressable>
           <Text style={styles.hint}>达到预算 80% 或超支时，在提醒时间发送本地通知</Text>
+          {reminderEnabled && permissionStatus === 'denied' ? (
+            <View style={styles.permissionRow}>
+              <Text style={styles.permissionHint}>系统通知未开启，预算提醒不会发送</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => { Promise.resolve(Linking.openSettings()).catch(() => {}); }}
+              >
+                <Text style={styles.permissionAction}>去开启</Text>
+              </Pressable>
+            </View>
+          ) : null}
           {reminderError ? <Text style={styles.error}>{reminderError}</Text> : null}
         </View>
       </ScrollView>
@@ -229,6 +277,9 @@ const styles = StyleSheet.create({
   reminderLabel: { fontSize: 15, color: colors.text },
   reminderValue: { fontSize: 15, color: colors.primary },
   hint: { fontSize: 12, color: colors.textSecondary },
+  permissionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  permissionHint: { flex: 1, fontSize: 12, color: colors.warning },
+  permissionAction: { fontSize: 13, fontWeight: '600', color: colors.primary },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   modalCard: { width: '100%', maxWidth: 360, backgroundColor: colors.card, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.md },
   modalTitle: { fontSize: 16, fontWeight: '600', color: colors.text },

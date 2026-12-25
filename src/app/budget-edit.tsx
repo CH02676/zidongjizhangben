@@ -80,6 +80,7 @@ export default function BudgetEditScreen() {
           try {
             deleteBudget(db, editing.id);
             bumpRevision();
+            void triggerBudgetAlerts(db, monthValue);
             router.back();
           } catch (e) {
             deleteRef.current = false;

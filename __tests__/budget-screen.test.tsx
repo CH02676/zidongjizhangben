@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Linking } from 'react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { DbProvider } from '../src/db/DbProvider';
 import BudgetScreen from '../src/app/(tabs)/budget';
 import { createAccount } from '../src/db/repositories/accounts';
@@ -7,22 +8,36 @@ import { saveBudget } from '../src/db/repositories/budgets';
 import { getSetting, setSetting } from '../src/db/repositories/settings';
 import * as settingsRepo from '../src/db/repositories/settings';
 import { createTransaction } from '../src/db/repositories/transactions';
+import {
+  ensureNotificationPermission,
+  getNotificationPermissionStatus,
+} from '../src/features/budget/notify';
 import { toLocalIso } from '../src/lib/date';
 import { createTestDb } from './helpers/testDb';
 
 const mockNavigate = jest.fn();
 
-jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: jest.fn(), navigate: mockNavigate, back: jest.fn() }),
-  useFocusEffect: jest.fn(),
-}));
+jest.mock('expo-router', () => {
+  const React = require('react');
+  return {
+    useRouter: () => ({ push: jest.fn(), navigate: mockNavigate, back: jest.fn() }),
+    useFocusEffect: (effect: () => void | (() => void)) => {
+      React.useEffect(effect, [effect]);
+    },
+  };
+});
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock('../src/features/budget/notify', () => ({
   ensureNotificationPermission: jest.fn().mockResolvedValue(true),
+  getNotificationPermissionStatus: jest.fn().mockResolvedValue('granted'),
   sendBudgetAlertNotification: jest.fn().mockResolvedValue(true),
+  cancelBudgetAlertNotifications: jest.fn().mockResolvedValue(undefined),
 }));
+
+const mockEnsurePermission = ensureNotificationPermission as jest.Mock;
+const mockGetPermissionStatus = getNotificationPermissionStatus as jest.Mock;
 
 async function setup() {
   const { db } = await createTestDb();
@@ -37,7 +52,11 @@ async function setup() {
 }
 
 describe('预算页', () => {
-  beforeEach(() => mockNavigate.mockClear());
+  beforeEach(() => {
+    mockNavigate.mockClear();
+    mockEnsurePermission.mockReset().mockResolvedValue(true);
+    mockGetPermissionStatus.mockReset().mockResolvedValue('granted');
+  });
 
   it('显示总预算与分类预算进度，超支标红', async () => {
     const { db } = await setup();
@@ -103,5 +122,37 @@ describe('预算页', () => {
     await fireEvent.press(screen.getByLabelText('保存提醒时间'));
     expect(getSetting(db, 'budget_reminder_time')).toBe('09:30');
     expect(screen.queryByLabelText('提醒时间输入')).toBeNull();
+  });
+
+  it('权限未决定且提醒开启时聚焦后请求通知权限', async () => {
+    const { db } = await setup();
+    mockGetPermissionStatus
+      .mockResolvedValueOnce('undetermined')
+      .mockResolvedValueOnce('granted');
+    await render(<DbProvider db={db}><BudgetScreen /></DbProvider>);
+    await waitFor(() => expect(mockEnsurePermission).toHaveBeenCalledTimes(1));
+    expect(mockGetPermissionStatus).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('系统通知未开启，预算提醒不会发送')).toBeNull();
+  });
+
+  it('权限被拒绝且提醒开启时提示并跳转系统设置', async () => {
+    const { db } = await setup();
+    mockGetPermissionStatus.mockResolvedValue('denied');
+    const openSpy = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined as never);
+    await render(<DbProvider db={db}><BudgetScreen /></DbProvider>);
+    expect(await screen.findByText('系统通知未开启，预算提醒不会发送')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '去开启' }));
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(mockEnsurePermission).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+  });
+
+  it('关闭提醒开关时即使权限被拒绝也不显示通知未开启提示', async () => {
+    const { db } = await setup();
+    setSetting(db, 'budget_reminder_enabled', '0');
+    mockGetPermissionStatus.mockResolvedValue('denied');
+    await render(<DbProvider db={db}><BudgetScreen /></DbProvider>);
+    await waitFor(() => expect(mockGetPermissionStatus).toHaveBeenCalled());
+    expect(screen.queryByText('系统通知未开启，预算提醒不会发送')).toBeNull();
   });
 });

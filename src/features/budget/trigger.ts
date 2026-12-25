@@ -1,6 +1,7 @@
 import type { AppDb } from '../../db/types';
-import { getSetting } from '../../db/repositories/settings';
-import { checkBudgetAlerts } from './alerts';
+import { deleteSetting, deleteSettingsWithPrefix, getSetting, listSettingsWithPrefix } from '../../db/repositories/settings';
+import { getBudgetOverview } from '../../db/repositories/budgets';
+import { checkBudgetAlerts, collectBudgetAlerts } from './alerts';
 
 export const DEFAULT_REMINDER_TIME = '20:00';
 
@@ -16,9 +17,20 @@ async function loadNotify(): Promise<typeof import('./notify')> {
 /** 预算提醒入口：任何异常都不影响记账主流程。 */
 export async function triggerBudgetAlerts(db: AppDb, month: string, now: Date = new Date()): Promise<number> {
   try {
-    if (getSetting(db, 'budget_reminder_enabled') === '0') return 0;
-    const reminderTime = getSetting(db, 'budget_reminder_time') ?? DEFAULT_REMINDER_TIME;
-    const { sendBudgetAlertNotification } = await loadNotify();
+    const { sendBudgetAlertNotification, cancelBudgetAlertNotifications } = await loadNotify();
+    if (getSetting(db, 'budget_reminder_enabled') === '0') {
+      await cancelBudgetAlertNotifications({ month });
+      deleteSettingsWithPrefix(db, `budget_alert:${month}:`);
+      return 0;
+    }
+    const reminderTime = getSetting(db, 'budget_reminder_time') || DEFAULT_REMINDER_TIME;
+    const currentAlerts = collectBudgetAlerts(getBudgetOverview(db, month));
+    const currentKeys = new Set(currentAlerts.map((a) => a.key));
+    for (const row of listSettingsWithPrefix(db, `budget_alert:${month}:`)) {
+      const key = row.key.slice('budget_alert:'.length);
+      if (!currentKeys.has(key)) deleteSetting(db, row.key);
+    }
+    await cancelBudgetAlertNotifications({ month, exceptKeys: [...currentKeys] });
     const sent = await checkBudgetAlerts(db, month, async (alert) => {
       const ok = await sendBudgetAlertNotification(alert, reminderTime, now);
       if (!ok) throw new Error('通知未发送');

@@ -5,6 +5,7 @@ import { formatYuan } from '../../lib/money';
 
 export interface BudgetAlert {
   key: string;
+  month: string;
   budgetId: string;
   level: 'warning' | 'exceeded';
   title: string;
@@ -28,6 +29,7 @@ export function collectBudgetAlerts(overview: BudgetOverview): BudgetAlert[] {
         : `${labelOf(item)}预算已使用 ${percent}%`;
     alerts.push({
       key: `${overview.month}:${item.budget.id}:${level}`,
+      month: overview.month,
       budgetId: item.budget.id,
       level,
       title: '预算提醒',

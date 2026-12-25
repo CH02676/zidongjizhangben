@@ -6,6 +6,7 @@ import { createAccount, setAccountArchived } from '../src/db/repositories/accoun
 import { createCategory, setCategoryArchived } from '../src/db/repositories/categories';
 import * as transactionsRepo from '../src/db/repositories/transactions';
 import { createTransaction, listTransactionsByRange } from '../src/db/repositories/transactions';
+import { triggerBudgetAlerts } from '../src/features/budget/trigger';
 import { toLocalIso } from '../src/lib/date';
 import { createTestDb } from './helpers/testDb';
 
@@ -19,6 +20,12 @@ jest.mock('expo-router', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
+jest.mock('../src/features/budget/trigger', () => ({
+  triggerBudgetAlerts: jest.fn().mockResolvedValue(0),
+  DEFAULT_REMINDER_TIME: '20:00',
+}));
+
+const mockTriggerAlerts = triggerBudgetAlerts as jest.Mock;
 
 function allTransactions(db: Parameters<typeof listTransactionsByRange>[0]) {
   return listTransactionsByRange(db, '0000-01-01T00:00:00', '9999-12-31T23:59:59');
@@ -27,6 +34,7 @@ function allTransactions(db: Parameters<typeof listTransactionsByRange>[0]) {
 describe('记一笔页', () => {
   beforeEach(() => {
     mockBack.mockClear();
+    mockTriggerAlerts.mockClear();
     mockParams = {};
   });
 
@@ -66,6 +74,8 @@ describe('记一笔页', () => {
     await fireEvent.press(screen.getByLabelText('保存'));
 
     expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockTriggerAlerts).toHaveBeenCalledTimes(1);
+    expect(mockTriggerAlerts).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/^\d{4}-\d{2}$/));
     const rows = allTransactions(db);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ type: 'expense', amount: 2500, accountName: '现金', categoryName: '餐饮' });
@@ -135,6 +145,8 @@ describe('记一笔页', () => {
     await fireEvent.press(screen.getByLabelText('删除记录'));
 
     expect(alertSpy).toHaveBeenCalled();
+    expect(mockTriggerAlerts).toHaveBeenCalledTimes(1);
+    expect(mockTriggerAlerts).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/^\d{4}-\d{2}$/));
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(allTransactions(db)).toHaveLength(0);
     alertSpy.mockRestore();
