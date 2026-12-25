@@ -49,6 +49,8 @@ cd .. && npm run check:permissions
 - `src/lib/` 通用纯函数（金额、日期等）
 - `src/db/` 数据库 schema、迁移、repository
 - `src/components/` 设计系统组件
+- `src/components/charts/` 图表组件（react-native-gifted-charts）
+- `src/features/budget/` 预算提醒、通知与时间工具
 - `src/theme/` 设计 token（颜色、间距、圆角）
 - `src/stores/` Zustand 状态
 - `modules/` 本地 Expo 原生模块（Kotlin）
