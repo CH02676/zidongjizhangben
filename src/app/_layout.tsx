@@ -20,6 +20,8 @@ export default function RootLayout() {
           <Stack.Screen name="category-edit" options={{ presentation: 'modal', headerShown: true, title: '编辑分类' }} />
           <Stack.Screen name="stats-detail" options={{ presentation: 'modal', headerShown: true, title: '分类明细' }} />
           <Stack.Screen name="budget-edit" options={{ presentation: 'modal', headerShown: true, title: '预算' }} />
+          <Stack.Screen name="pending" options={{ presentation: 'modal', headerShown: true, title: '待确认' }} />
+          <Stack.Screen name="pending-edit" options={{ presentation: 'modal', headerShown: true, title: '确认账单' }} />
         </Stack>
       </DbProvider>
     </BootstrapGate>

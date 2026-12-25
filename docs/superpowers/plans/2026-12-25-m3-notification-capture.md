@@ -3639,7 +3639,7 @@ git add -A && git commit -m "feat: 接入通知监听事件并显示捕获提示
   - UI：工具栏 `共 N 笔待确认` + `全部确认`；卡片显示商户（空则`未知商户`）、金额（支出 `-¥`、收入 `+¥`、转账无符号）、`来源 · 类型 · 时间`；按钮 忽略 / 修改 / 确认，a11y label 分别为 `忽略 ${title}`、`修改 ${title}`、`确认 ${title}`；空态标题 `没有待确认的账单`；操作失败显示中文错误并保留记录；批量确认有失败时显示 `已确认 X 笔，Y 笔需手动处理`，全部成功显示 `已确认 X 笔`
 - Produces `pending-edit.tsx`：标题 `确认账单`；展示摘要与分类/账户选择（转账类型显示转出账户与转入账户）；初始值用 `getPendingDefaults`；分类 chip a11y `分类：${name}`、账户 `账户：${name}`、转账 `转出账户：${name}` / `转入账户：${name}`；保存按钮 a11y `确认并保存`，调用 `confirmPendingEntry(db, id, { categoryId, accountId, toAccountId })` 后 `bumpRevision()` + `router.back()`；校验失败或写入失败显示错误且不关闭；记录不存在/已处理显示 `记录不存在或已处理` + `返回`
 
-- [ ] **Step 1: 创建 labels.ts**
+- [x] **Step 1: 创建 labels.ts**
 
 ```ts
 export const SOURCE_LABELS: Record<string, string> = {
@@ -3670,7 +3670,7 @@ export function formatPendingTime(iso: string): string {
 }
 ```
 
-- [ ] **Step 2: 写待确认页测试**
+- [x] **Step 2: 写待确认页测试**
 
 创建 `__tests__/pending-screen.test.tsx`：
 
@@ -3798,7 +3798,7 @@ describe('待确认页', () => {
 });
 ```
 
-- [ ] **Step 3: 写确认编辑页测试**
+- [x] **Step 3: 写确认编辑页测试**
 
 创建 `__tests__/pending-edit.test.tsx`：
 
@@ -3924,12 +3924,12 @@ describe('确认编辑页', () => {
 });
 ```
 
-- [ ] **Step 4: 运行确认失败**
+- [x] **Step 4: 运行确认失败**
 
 Run: `npx jest __tests__/pending-screen.test.tsx __tests__/pending-edit.test.tsx`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 5: 实现 src/app/pending.tsx**
+- [x] **Step 5: 实现 src/app/pending.tsx**
 
 ```tsx
 import { useCallback, useMemo, useState } from 'react';
@@ -4095,7 +4095,7 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 6: 实现 src/app/pending-edit.tsx**
+- [x] **Step 6: 实现 src/app/pending-edit.tsx**
 
 ```tsx
 import { useMemo, useRef, useState } from 'react';
@@ -4286,7 +4286,7 @@ const styles = StyleSheet.create({
 
 注意：`pending-edit.tsx` 中 `useState(() => getPendingEntry(...))` 之后调用了 `useMemo`/`useState`，再条件 return，hooks 顺序稳定。
 
-- [ ] **Step 7: 在 src/app/_layout.tsx 注册两个模态页并更新 React Compiler 测试**
+- [x] **Step 7: 在 src/app/_layout.tsx 注册两个模态页并更新 React Compiler 测试**
 
 在 `Stack` 内、`budget-edit` 之后追加：
 
@@ -4301,7 +4301,7 @@ const styles = StyleSheet.create({
     ['src/app/pending.tsx', 'loadPendingView'],
 ```
 
-- [ ] **Step 8: 重新生成 typed routes 并运行测试**
+- [x] **Step 8: 重新生成 typed routes 并运行测试**
 
 Run:
 ```bash
