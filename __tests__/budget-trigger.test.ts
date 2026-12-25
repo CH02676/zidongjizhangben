@@ -3,7 +3,7 @@ import { createCategory } from '../src/db/repositories/categories';
 import { listBudgets, saveBudget } from '../src/db/repositories/budgets';
 import { setSetting, getSetting } from '../src/db/repositories/settings';
 import { createTransaction, deleteTransaction } from '../src/db/repositories/transactions';
-import { triggerBudgetAlerts } from '../src/features/budget/trigger';
+import { rescheduleBudgetReminders, triggerBudgetAlerts } from '../src/features/budget/trigger';
 import { createTestDb } from './helpers/testDb';
 
 const mockSend = jest.fn();
@@ -106,5 +106,31 @@ describe('triggerBudgetAlerts', () => {
     setSetting(db, 'budget_reminder_time', '');
     expect(await triggerBudgetAlerts(db, '2026-12')).toBe(1);
     expect(mockSend.mock.calls[0][1]).toBe('20:00');
+  });
+
+  it('修改提醒时间后取消旧排期并按新时间重新调度', async () => {
+    const { db, markerKey } = await setupAlert();
+    const firstNow = new Date(2026, 11, 25, 20, 23, 51);
+    expect(await triggerBudgetAlerts(db, '2026-12', firstNow)).toBe(1);
+    expect(getSetting(db, markerKey)).toBe('1');
+
+    setSetting(db, 'budget_reminder_time', '08:00');
+    mockCancel.mockClear();
+    mockSend.mockClear();
+    const secondNow = new Date(2026, 11, 25, 20, 26, 0);
+    expect(await rescheduleBudgetReminders(db, '2026-12', secondNow)).toBe(1);
+    expect(mockCancel).toHaveBeenCalledWith({ month: '2026-12' });
+    expect(mockSend).toHaveBeenCalledTimes(1);
+    expect(mockSend.mock.calls[0][1]).toBe('08:00');
+    expect(mockSend.mock.calls[0][2]).toBe(secondNow);
+    expect(getSetting(db, markerKey)).toBe('1');
+  });
+
+  it('提醒时间变更时关闭提醒开关则不重新调度', async () => {
+    const { db } = await setupAlert();
+    setSetting(db, 'budget_reminder_enabled', '0');
+    expect(await rescheduleBudgetReminders(db, '2026-12')).toBe(0);
+    expect(mockCancel).toHaveBeenCalledWith({ month: '2026-12' });
+    expect(mockSend).not.toHaveBeenCalled();
   });
 });

@@ -9,7 +9,7 @@ import { useDb } from '@/db/DbProvider';
 import { getBudgetOverview, type BudgetOverview, type BudgetProgressItem } from '@/db/repositories/budgets';
 import { getSetting, setSetting } from '@/db/repositories/settings';
 import type { AppDb } from '@/db/types';
-import { DEFAULT_REMINDER_TIME, triggerBudgetAlerts } from '@/features/budget/trigger';
+import { DEFAULT_REMINDER_TIME, rescheduleBudgetReminders, triggerBudgetAlerts } from '@/features/budget/trigger';
 import { formatReminderTime, parseReminderTime } from '@/features/budget/time';
 import {
   ensureNotificationPermission,
@@ -35,7 +35,7 @@ export function loadBudgetView(db: AppDb, month: string, revision: number): Budg
   return {
     overview: getBudgetOverview(db, month),
     reminderEnabled: getSetting(db, 'budget_reminder_enabled') !== '0',
-    reminderTime: getSetting(db, 'budget_reminder_time') ?? DEFAULT_REMINDER_TIME,
+    reminderTime: getSetting(db, 'budget_reminder_time') || DEFAULT_REMINDER_TIME,
   };
 }
 
@@ -156,6 +156,8 @@ export default function BudgetScreen() {
       setReminderError('');
       setTimeModalOpen(false);
       bumpRevision();
+      // 提醒时间变化后按新时间重排该月已挂起的通知
+      void rescheduleBudgetReminders(db, month);
     } catch (e) {
       setTimeError(errorMessage(e, '保存失败，请重试'));
     }
