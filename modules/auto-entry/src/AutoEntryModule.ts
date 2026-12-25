@@ -1,13 +1,39 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
-declare class AutoEntryModule extends NativeModule {
+export type NativeAutoEntryEvent = {
+  packageName: string;
+  title: string;
+  text: string;
+  postedAt: number;
+  key: string | null;
+};
+
+type AutoEntryModuleEvents = {
+  onAutoEntryEvent: (event: NativeAutoEntryEvent) => void;
+};
+
+declare class AutoEntryModule extends NativeModule<AutoEntryModuleEvents> {
   getStatus(): { supported: boolean; enabled: boolean };
+  drainEvents(): NativeAutoEntryEvent[];
+  openNotificationListenerSettings(): boolean;
 }
 
 const AutoEntry = requireNativeModule<AutoEntryModule>('AutoEntry');
 
 export function getAutoEntryStatus(): { supported: boolean; enabled: boolean } {
   return AutoEntry.getStatus();
+}
+
+export function drainAutoEntryNativeEvents(): NativeAutoEntryEvent[] {
+  return AutoEntry.drainEvents();
+}
+
+export function openNotificationListenerSettings(): boolean {
+  return AutoEntry.openNotificationListenerSettings();
+}
+
+export function subscribeAutoEntryNativeEvents(listener: (event: NativeAutoEntryEvent) => void): { remove: () => void } {
+  return AutoEntry.addListener('onAutoEntryEvent', listener);
 }
 
 export default AutoEntry;

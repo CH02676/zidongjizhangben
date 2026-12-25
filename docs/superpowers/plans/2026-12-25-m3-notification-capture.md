@@ -2841,7 +2841,7 @@ git add -A && git commit -m "feat: 实现待确认确认、忽略与规则学习
 - Produces `modules/auto-entry` JS 导出：`getAutoEntryStatus`、`drainAutoEntryNativeEvents`、`openNotificationListenerSettings`、`subscribeAutoEntryNativeEvents`、`NativeAutoEntryEvent` 类型
 - Produces `src/lib/auto-entry.ts` 安全封装：`readAutoEntryStatus`（保持旧行为）、`drainAutoEntryEvents()`（异常/缺失返回 `[]`）、`openNotificationListenerSettings()`（异常/缺失返回 `false`）、`subscribeAutoEntryEvents(listener)`（异常/缺失返回空订阅 `{ remove() {} }`）
 
-- [ ] **Step 1: 写原生桥 JS 封装测试**
+- [x] **Step 1: 写原生桥 JS 封装测试**
 
 创建 `__tests__/auto-entry-bridge.test.ts`：
 
@@ -2939,12 +2939,12 @@ describe('auto-entry 原生桥', () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-bridge.test.ts`
 Expected: FAIL（`drainAutoEntryEvents` 等未导出）
 
-- [ ] **Step 3: 更新 modules/auto-entry/src/AutoEntryModule.ts**
+- [x] **Step 3: 更新 modules/auto-entry/src/AutoEntryModule.ts**
 
 ```ts
 import { NativeModule, requireNativeModule } from 'expo';
@@ -2988,7 +2988,7 @@ export function subscribeAutoEntryNativeEvents(listener: (event: NativeAutoEntry
 export default AutoEntry;
 ```
 
-- [ ] **Step 4: 重写 src/lib/auto-entry.ts**
+- [x] **Step 4: 重写 src/lib/auto-entry.ts**
 
 ```ts
 import type { NativeAutoEntryEvent } from '../../modules/auto-entry';
@@ -3078,7 +3078,7 @@ export function subscribeAutoEntryEvents(listener: (event: NativeAutoEntryEvent)
 }
 ```
 
-- [ ] **Step 5: 创建 Kotlin 侧文件并重写 AutoEntryModule.kt**
+- [x] **Step 5: 创建 Kotlin 侧文件并重写 AutoEntryModule.kt**
 
 `modules/auto-entry/android/src/main/java/expo/modules/autoentry/AutoEntryPackages.kt`：
 
@@ -3283,12 +3283,12 @@ class AutoEntryModule : Module() {
 </manifest>
 ```
 
-- [ ] **Step 6: 运行 JS 测试与类型检查**
+- [x] **Step 6: 运行 JS 测试与类型检查**
 
 Run: `npx jest __tests__/auto-entry.test.ts __tests__/auto-entry-bridge.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
 
-- [ ] **Step 7: 编译 Kotlin 模块**
+- [x] **Step 7: 编译 Kotlin 模块**
 
 Run（环境变量按 Global Constraints 导出）：
 ```bash
@@ -3301,7 +3301,7 @@ cd /d/jishib/android
 ```
 Expected: `BUILD SUCCESSFUL`。若任务名不存在（autolinking 项目名变化），改用 `./gradlew :app:compileDebugKotlin --no-daemon --max-workers=2 --console=plain`（会一并编译 `auto-entry`）。若遇到 Kotlin/Android API 名称差异，按实际 SDK 修正并保持行为不变；不要改动白名单、队列上限与 payload 字段。
 
-- [ ] **Step 8: 提交**
+- [x] **Step 8: 提交**
 
 ```bash
 git add -A && git commit -m "feat: 实现通知监听原生服务与事件桥接"
