@@ -9,3 +9,7 @@ export function buildCategoryTree(items: Category[]): CategoryNode[] {
     .sort(bySort)
     .map((top) => ({ ...top, children: items.filter((c) => c.parentId === top.id).sort(bySort) }));
 }
+
+export function categoryWithDescendantIds(categories: Category[], rootId: string): string[] {
+  return [rootId, ...categories.filter((c) => c.parentId === rootId).map((c) => c.id)];
+}

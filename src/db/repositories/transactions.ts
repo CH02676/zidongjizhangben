@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { accounts, categories, transactions } from '../schema';
 import type { AppDb, Transaction, TransactionInput, TransactionListItem } from '../types';
@@ -80,7 +80,20 @@ export function deleteTransaction(db: AppDb, id: string): void {
   db.delete(transactions).where(eq(transactions.id, id)).run();
 }
 
-export function listTransactionsByRange(db: AppDb, startIso: string, endIso: string): TransactionListItem[] {
+export interface TransactionRangeFilter {
+  categoryIds?: string[];
+  type?: 'expense' | 'income';
+}
+
+export function listTransactionsByRange(
+  db: AppDb,
+  startIso: string,
+  endIso: string,
+  filter: TransactionRangeFilter = {},
+): TransactionListItem[] {
+  const conditions = [gte(transactions.occurredAt, startIso), lt(transactions.occurredAt, endIso)];
+  if (filter.type) conditions.push(eq(transactions.type, filter.type));
+  if (filter.categoryIds && filter.categoryIds.length > 0) conditions.push(inArray(transactions.categoryId, filter.categoryIds));
   return db
     .select({
       id: transactions.id, type: transactions.type, amount: transactions.amount, categoryId: transactions.categoryId,
@@ -94,7 +107,7 @@ export function listTransactionsByRange(db: AppDb, startIso: string, endIso: str
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
     .innerJoin(accounts, eq(transactions.accountId, accounts.id))
     .leftJoin(toAccounts, eq(transactions.toAccountId, toAccounts.id))
-    .where(and(gte(transactions.occurredAt, startIso), lt(transactions.occurredAt, endIso)))
+    .where(and(...conditions))
     .orderBy(desc(transactions.occurredAt), desc(transactions.createdAt))
     .all() as TransactionListItem[];
 }

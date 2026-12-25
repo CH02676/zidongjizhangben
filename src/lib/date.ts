@@ -54,3 +54,20 @@ export function dayKeyFromParts(year: number, month: number, day: number): strin
 export function setDatePart(iso: string, dayKey: string): string {
   return `${dayKey}T${iso.slice(11, 19)}`;
 }
+
+export function yearKeyOf(iso: string): string {
+  return iso.slice(0, 4);
+}
+
+export function shiftYear(year: string, delta: number): string {
+  return String(Number(year) + delta);
+}
+
+/** 返回某年的 [startIso, endIso) 范围。 */
+export function yearRange(year: string): { startIso: string; endIso: string } {
+  return { startIso: `${year}-01-01T00:00:00`, endIso: `${Number(year) + 1}-01-01T00:00:00` };
+}
+
+export function monthKeysOfYear(year: string): string[] {
+  return Array.from({ length: 12 }, (_, i) => `${year}-${pad2(i + 1)}`);
+}

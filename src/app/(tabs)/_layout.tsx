@@ -17,6 +17,8 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: '账单', tabBarIcon: () => <TabIcon emoji="📒" /> }} />
+      <Tabs.Screen name="stats" options={{ title: '统计', tabBarIcon: () => <TabIcon emoji="📊" /> }} />
+      <Tabs.Screen name="budget" options={{ title: '预算', tabBarIcon: () => <TabIcon emoji="🎯" /> }} />
       <Tabs.Screen name="mine" options={{ title: '我的', tabBarIcon: () => <TabIcon emoji="👤" /> }} />
     </Tabs>
   );

@@ -14,9 +14,10 @@ import { listCategories } from '@/db/repositories/categories';
 import { createTransaction, deleteTransaction, getTransaction, updateTransaction } from '@/db/repositories/transactions';
 import type { TransactionType } from '@/db/types';
 import { buildCategoryTree } from '@/features/categories/tree';
+import { triggerBudgetAlerts } from '@/features/budget/trigger';
 import { insertAtCursor, keypadTextToCents, type KeypadKey } from '@/features/transactions/keypad';
 import { validateTransactionDraft, type FieldErrors } from '@/features/transactions/validation';
-import { formatDateButton, setDatePart, toLocalIso } from '@/lib/date';
+import { formatDateButton, monthKeyOf, setDatePart, toLocalIso } from '@/lib/date';
 import { errorMessage } from '@/lib/errors';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
@@ -110,6 +111,7 @@ export default function EntryScreen() {
     try {
       if (editing) updateTransaction(db, editing.id, input);
       else createTransaction(db, input);
+      void triggerBudgetAlerts(db, monthKeyOf(occurredAt));
       bumpRevision();
       router.back();
     } catch (err) {
@@ -132,6 +134,7 @@ export default function EntryScreen() {
           deleteDoneRef.current = true;
           try {
             deleteTransaction(db, editing.id);
+            void triggerBudgetAlerts(db, monthKeyOf(editing.occurredAt));
             bumpRevision();
             router.back();
           } catch (err) {

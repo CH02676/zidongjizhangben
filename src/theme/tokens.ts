@@ -10,6 +10,7 @@ export const colors = {
   textSecondary: '#6B7280',
   border: '#E5E7EB',
   danger: '#E5484D',
+  warning: '#F76808',
 };
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };

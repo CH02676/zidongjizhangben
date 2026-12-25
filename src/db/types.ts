@@ -89,3 +89,18 @@ export interface TransactionListItem extends Transaction {
   accountName: string;
   toAccountName: string | null;
 }
+
+export interface Budget {
+  id: string;
+  month: string;
+  categoryId: string | null;
+  amount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BudgetInput {
+  month: string;
+  categoryId: string | null;
+  amount: number;
+}
