@@ -80,6 +80,11 @@ export interface TransactionInput {
   toAccountId: string | null;
   occurredAt: string;
   note?: string | null;
+  source?: string;
+  externalId?: string | null;
+  merchant?: string | null;
+  status?: string;
+  relatedId?: string | null;
 }
 
 export interface TransactionListItem extends Transaction {
@@ -103,4 +108,59 @@ export interface BudgetInput {
   month: string;
   categoryId: string | null;
   amount: number;
+}
+
+export type AutoEntrySource = 'wechat' | 'alipay' | 'bank' | 'sms';
+export type AutoEntryChannel = 'notification' | 'accessibility' | 'sms';
+export type PendingEntryType = 'expense' | 'income' | 'transfer';
+export type PendingEntryStatus = 'pending' | 'confirmed' | 'ignored';
+export type AutoImportRuleSource = AutoEntrySource | 'any';
+export type AutoImportMatchType = 'merchant' | 'keyword';
+
+export interface PendingEntry {
+  id: string;
+  source: AutoEntrySource;
+  channel: AutoEntryChannel;
+  type: PendingEntryType;
+  amount: number;
+  merchant: string | null;
+  occurredAt: string;
+  externalId: string | null;
+  categoryHint: string | null;
+  status: PendingEntryStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PendingEntryInput {
+  source: AutoEntrySource;
+  channel: AutoEntryChannel;
+  type: PendingEntryType;
+  amount: number;
+  merchant: string | null;
+  occurredAt: string;
+  externalId: string | null;
+  categoryHint?: string | null;
+}
+
+export interface AutoImportRule {
+  id: string;
+  source: AutoImportRuleSource;
+  matchType: AutoImportMatchType;
+  matchValue: string;
+  categoryId: string | null;
+  accountId: string | null;
+  ignore: boolean;
+  hitCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AutoImportRuleInput {
+  source: AutoImportRuleSource;
+  matchType: AutoImportMatchType;
+  matchValue: string;
+  categoryId: string | null;
+  accountId: string | null;
+  ignore: boolean;
 }

@@ -8,6 +8,8 @@ import { monthRange, toLocalIso } from '../../lib/date';
 const toAccounts = alias(accounts, 'to_accounts');
 
 const TRANSACTION_TYPES: readonly string[] = ['expense', 'income', 'transfer'];
+const TRANSACTION_SOURCES: readonly string[] = ['manual', 'wechat', 'alipay', 'bank', 'sms', 'csv'];
+const TRANSACTION_STATUSES: readonly string[] = ['normal', 'pending_receipt', 'refunded'];
 const OCCURRED_AT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
 
 function accountExists(db: AppDb, id: string): boolean {
@@ -19,6 +21,9 @@ function assertValidInput(db: AppDb, input: TransactionInput): void {
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new Error('金额必须大于 0');
   if (!input.occurredAt) throw new Error('缺少发生时间');
   if (!OCCURRED_AT_RE.test(input.occurredAt)) throw new Error('发生时间格式不正确');
+  if (input.source !== undefined && !TRANSACTION_SOURCES.includes(input.source)) throw new Error('来源不正确');
+  if (input.status !== undefined && !TRANSACTION_STATUSES.includes(input.status)) throw new Error('状态不正确');
+  if (input.externalId !== undefined && input.externalId !== null && !input.externalId.trim()) throw new Error('交易单号格式不正确');
   if (input.type === 'transfer') {
     if (!input.accountId) throw new Error('请选择转出账户');
     if (!input.toAccountId) throw new Error('请选择转入账户');
@@ -41,14 +46,17 @@ function assertValidInput(db: AppDb, input: TransactionInput): void {
 
 export function createTransaction(db: AppDb, input: TransactionInput): Transaction {
   assertValidInput(db, input);
+  const externalId = input.externalId ?? null;
+  if (externalId && getTransactionByExternalId(db, externalId)) throw new Error('交易单号已存在');
   const now = toLocalIso(new Date());
   const row: Transaction = {
     id: newId(), type: input.type, amount: input.amount,
     categoryId: input.type === 'transfer' ? null : input.categoryId,
     accountId: input.accountId,
     toAccountId: input.type === 'transfer' ? input.toAccountId : null,
-    occurredAt: input.occurredAt, note: input.note ?? null, merchant: null,
-    source: 'manual', externalId: null, status: 'normal', relatedId: null,
+    occurredAt: input.occurredAt, note: input.note ?? null,
+    merchant: input.merchant ?? null,
+    source: input.source ?? 'manual', externalId, status: input.status ?? 'normal', relatedId: input.relatedId ?? null,
     createdAt: now, updatedAt: now,
   };
   db.insert(transactions).values(row).run();
@@ -57,6 +65,17 @@ export function createTransaction(db: AppDb, input: TransactionInput): Transacti
 
 export function getTransaction(db: AppDb, id: string): Transaction | null {
   return (db.select().from(transactions).where(eq(transactions.id, id)).get() as Transaction | undefined) ?? null;
+}
+
+export function getTransactionByExternalId(db: AppDb, externalId: string): Transaction | null {
+  if (!externalId) return null;
+  return (db.select().from(transactions).where(eq(transactions.externalId, externalId)).get() as Transaction | undefined) ?? null;
+}
+
+export function setTransactionStatus(db: AppDb, id: string, status: string): void {
+  if (!TRANSACTION_STATUSES.includes(status)) throw new Error('状态不正确');
+  if (!getTransaction(db, id)) throw new Error('记录不存在');
+  db.update(transactions).set({ status, updatedAt: toLocalIso(new Date()) }).where(eq(transactions.id, id)).run();
 }
 
 export function updateTransaction(db: AppDb, id: string, input: TransactionInput): void {
