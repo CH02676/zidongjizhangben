@@ -42,6 +42,9 @@
     "check:permissions": "node scripts/check-release-permissions.mjs",
     "db:generate": "drizzle-kit generate"
   },
+  "engines": {
+    "node": ">=22.13"
+  },
   "private": true,
   "jest": {
     "preset": "jest-expo",
