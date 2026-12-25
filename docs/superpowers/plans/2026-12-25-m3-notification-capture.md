@@ -1765,7 +1765,7 @@ git add -A && git commit -m "feat: 添加自动记账去重规则"
   - `getPendingDefaults(db, pending: PendingEntry): { categoryId: string | null; accountId: string | null; toAccountId: string | null }`
 - 说明：规则匹配的关键词（keyword）类型对 `merchant` 做包含匹配；暂不存原文，故不匹配通知全文
 
-- [ ] **Step 1: 写规则匹配测试**
+- [x] **Step 1: 写规则匹配测试**
 
 创建 `__tests__/auto-entry-rules.test.ts`：
 
@@ -1827,7 +1827,7 @@ describe('规则匹配', () => {
 });
 ```
 
-- [ ] **Step 2: 写默认归类测试**
+- [x] **Step 2: 写默认归类测试**
 
 创建 `__tests__/auto-entry-defaults.test.ts`：
 
@@ -1927,12 +1927,12 @@ describe('默认归类', () => {
 });
 ```
 
-- [ ] **Step 3: 运行确认失败**
+- [x] **Step 3: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-rules.test.ts __tests__/auto-entry-defaults.test.ts`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 4: 实现 rules.ts 与 defaults.ts**
+- [x] **Step 4: 实现 rules.ts 与 defaults.ts**
 
 `src/features/auto-entry/rules.ts`：
 
@@ -2053,7 +2053,7 @@ export function getPendingDefaults(db: AppDb, pending: PendingEntry): PendingDef
 }
 ```
 
-- [ ] **Step 5: 运行测试与类型检查并提交**
+- [x] **Step 5: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/auto-entry-rules.test.ts __tests__/auto-entry-defaults.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
