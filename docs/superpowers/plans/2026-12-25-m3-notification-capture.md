@@ -4335,7 +4335,7 @@ git add -A && git commit -m "feat: 添加待确认列表页与确认编辑页"
 - Produces `auto-rules.tsx`：`loadAutoRulesView(db, revision): { items: AutoRuleListItem[] }`，`AutoRuleListItem { rule; categoryName; accountName }`；行 a11y `规则 ${matchValue}`，副标题 `${sourceLabel} · ${ignore ? '直接忽略' : `${categoryName ?? '默认分类'} · ${accountName ?? '默认账户'}`} · 命中 ${hitCount} 次`；空态标题 `还没有规则`；点击 → `/auto-rule-edit?id=`
 - Produces `auto-rule-edit.tsx`：标题 `编辑规则`；摘要显示匹配内容、来源与命中次数；Switch a11y `忽略该商户`；非忽略时显示 支出/收入 `SegmentedControl`（切换类型且当前分类类型不匹配时清空 categoryId）、分类 chips a11y `规则分类：${name}`、账户 chips（`规则账户：默认` + `规则账户：${name}`）；保存 a11y `保存规则`：非忽略且未选分类 → 错误 `请选择分类`；成功 `updateAutoImportRule(db, id, { categoryId, accountId, ignore })` + `bumpRevision()` + `router.back()`；删除 a11y `删除规则`：`Alert.alert('删除规则？', '删除后该商户会重新进入待确认', [取消, 删除])` → `deleteAutoImportRule` + `bumpRevision()` + back；规则不存在显示 `规则不存在` + `返回`
 
-- [ ] **Step 1: 写自动记账页测试**
+- [x] **Step 1: 写自动记账页测试**
 
 创建 `__tests__/auto-entry-screen.test.tsx`：
 
@@ -4441,7 +4441,7 @@ describe('自动记账页', () => {
 });
 ```
 
-- [ ] **Step 2: 写规则管理页与规则编辑页测试**
+- [x] **Step 2: 写规则管理页与规则编辑页测试**
 
 创建 `__tests__/auto-rules.test.tsx`：
 
@@ -4610,12 +4610,12 @@ describe('规则编辑页', () => {
 });
 ```
 
-- [ ] **Step 3: 运行确认失败**
+- [x] **Step 3: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-screen.test.tsx __tests__/auto-rules.test.tsx __tests__/auto-rule-edit.test.tsx`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 4: 实现 src/app/auto-entry.tsx**
+- [x] **Step 4: 实现 src/app/auto-entry.tsx**
 
 ```tsx
 import { useCallback, useMemo, useState } from 'react';
@@ -4741,7 +4741,7 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 5: 实现 src/app/auto-rules.tsx**
+- [x] **Step 5: 实现 src/app/auto-rules.tsx**
 
 ```tsx
 import { useCallback, useMemo } from 'react';
@@ -4840,7 +4840,7 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 6: 实现 src/app/auto-rule-edit.tsx**
+- [x] **Step 6: 实现 src/app/auto-rule-edit.tsx**
 
 ```tsx
 import { useRef, useState } from 'react';
@@ -5039,7 +5039,7 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 7: 在 src/app/_layout.tsx 注册三个模态页并更新 React Compiler 测试**
+- [x] **Step 7: 在 src/app/_layout.tsx 注册三个模态页并更新 React Compiler 测试**
 
 在 `pending-edit` 之后追加：
 
@@ -5056,7 +5056,7 @@ const styles = StyleSheet.create({
     ['src/app/auto-rules.tsx', 'loadAutoRulesView'],
 ```
 
-- [ ] **Step 8: 重新生成 typed routes 并运行测试**
+- [x] **Step 8: 重新生成 typed routes 并运行测试**
 
 Run:
 ```bash

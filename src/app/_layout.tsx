@@ -22,6 +22,9 @@ export default function RootLayout() {
           <Stack.Screen name="budget-edit" options={{ presentation: 'modal', headerShown: true, title: '预算' }} />
           <Stack.Screen name="pending" options={{ presentation: 'modal', headerShown: true, title: '待确认' }} />
           <Stack.Screen name="pending-edit" options={{ presentation: 'modal', headerShown: true, title: '确认账单' }} />
+          <Stack.Screen name="auto-entry" options={{ presentation: 'modal', headerShown: true, title: '自动记账' }} />
+          <Stack.Screen name="auto-rules" options={{ presentation: 'modal', headerShown: true, title: '规则管理' }} />
+          <Stack.Screen name="auto-rule-edit" options={{ presentation: 'modal', headerShown: true, title: '编辑规则' }} />
         </Stack>
       </DbProvider>
     </BootstrapGate>
