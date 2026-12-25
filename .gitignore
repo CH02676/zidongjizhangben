@@ -36,13 +36,13 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
-example
-
 # generated native folders
 /ios
 /android
 modules/*/android/build/
+modules/*/android/.cxx/
 
 *.apk
 *.aab
 .env*
+!.env.example
