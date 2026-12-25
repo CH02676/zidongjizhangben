@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { TransactionRow } from '@/components/TransactionRow';
 import { useDb } from '@/db/DbProvider';
 import { getMonthSummary, listTransactionsByRange } from '@/db/repositories/transactions';
-import type { TransactionListItem } from '@/db/types';
+import type { AppDb, TransactionListItem } from '@/db/types';
 import { groupTransactionsByDay, type DayGroup } from '@/features/transactions/groupByDay';
 import { formatDayTitle, formatMonthTitle, monthKeyOf, monthRange, shiftMonth, toLocalIso } from '@/lib/date';
 import { formatYuan } from '@/lib/money';
@@ -15,6 +15,30 @@ import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
 
 type Section = DayGroup & { data: TransactionListItem[] };
+interface MonthView {
+  summary: { income: number; expense: number; balance: number };
+  sections: Section[];
+}
+
+const EMPTY_MONTH_VIEW: MonthView = {
+  summary: { income: 0, expense: 0, balance: 0 },
+  sections: [],
+};
+
+/**
+ * 读取某月账单视图。revision 是真实依赖：React Compiler 会按函数体实际读取的值推导缓存条件，
+ * 因此这里必须读取 revision（而非只在 useMemo 依赖数组里声明），否则写入后列表不会刷新。
+ */
+export function loadMonthView(db: AppDb, month: string, revision: number): MonthView {
+  if (revision < 0) return EMPTY_MONTH_VIEW;
+  const { startIso, endIso } = monthRange(month);
+  const items = listTransactionsByRange(db, startIso, endIso);
+  const groups = groupTransactionsByDay(items);
+  return {
+    summary: getMonthSummary(db, month),
+    sections: groups.map((g) => ({ ...g, data: g.items })),
+  };
+}
 
 export default function BillHomeScreen() {
   const db = useDb();
@@ -30,15 +54,7 @@ export default function BillHomeScreen() {
     }, [bumpRevision]),
   );
 
-  const { summary, sections } = useMemo(() => {
-    const { startIso, endIso } = monthRange(month);
-    const items = listTransactionsByRange(db, startIso, endIso);
-    const groups = groupTransactionsByDay(items);
-    return {
-      summary: getMonthSummary(db, month),
-      sections: groups.map((g) => ({ ...g, data: g.items })),
-    };
-  }, [db, month, revision]);
+  const { summary, sections } = useMemo(() => loadMonthView(db, month, revision), [db, month, revision]);
 
   return (
     <View style={styles.screen}>

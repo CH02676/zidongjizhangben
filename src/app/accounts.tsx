@@ -7,10 +7,16 @@ import { CategoryIcon } from '@/components/CategoryIcon';
 import { EmptyState } from '@/components/EmptyState';
 import { useDb } from '@/db/DbProvider';
 import { listAccountsWithBalances } from '@/db/repositories/accounts';
-import type { AccountWithBalance } from '@/db/types';
+import type { AccountWithBalance, AppDb } from '@/db/types';
 import { accountTypeLabel } from '@/features/accounts/meta';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
+
+/** 读取账户视图（含已归档）。revision 必须被函数体真实读取，供 React Compiler 推导缓存依赖。 */
+export function loadAccountsView(db: AppDb, revision: number): AccountWithBalance[] {
+  if (revision < 0) return [];
+  return listAccountsWithBalances(db, { includeArchived: true });
+}
 
 export default function AccountsScreen() {
   const db = useDb();
@@ -20,7 +26,7 @@ export default function AccountsScreen() {
   const bumpRevision = useLedgerStore((s) => s.bumpRevision);
   useFocusEffect(useCallback(() => { bumpRevision(); }, [bumpRevision]));
 
-  const allAccounts = useMemo(() => listAccountsWithBalances(db, { includeArchived: true }), [db, revision]);
+  const allAccounts = useMemo(() => loadAccountsView(db, revision), [db, revision]);
   const accounts = allAccounts.filter((a) => !a.archived);
   const archivedAccounts = allAccounts.filter((a) => a.archived);
 

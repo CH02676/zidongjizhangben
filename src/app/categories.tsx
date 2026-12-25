@@ -7,8 +7,8 @@ import { EmptyState } from '@/components/EmptyState';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { useDb } from '@/db/DbProvider';
 import { listCategories } from '@/db/repositories/categories';
-import type { CategoryKind } from '@/db/types';
-import { buildCategoryTree } from '@/features/categories/tree';
+import type { AppDb, CategoryKind } from '@/db/types';
+import { buildCategoryTree, type CategoryNode } from '@/features/categories/tree';
 import { CATEGORY_KIND_LABEL } from '@/features/categories/meta';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
@@ -17,6 +17,12 @@ const KIND_OPTIONS: { value: CategoryKind; label: string }[] = [
   { value: 'expense', label: '支出' },
   { value: 'income', label: '收入' },
 ];
+
+/** 读取某类型的分类树。revision 必须被函数体真实读取，供 React Compiler 推导缓存依赖。 */
+export function loadCategoryTreeView(db: AppDb, kind: CategoryKind, revision: number): CategoryNode[] {
+  if (revision < 0) return [];
+  return buildCategoryTree(listCategories(db, kind));
+}
 
 export default function CategoriesScreen() {
   const db = useDb();
@@ -27,7 +33,7 @@ export default function CategoriesScreen() {
   const [kind, setKind] = useState<CategoryKind>('expense');
   useFocusEffect(useCallback(() => { bumpRevision(); }, [bumpRevision]));
 
-  const tree = useMemo(() => buildCategoryTree(listCategories(db, kind)), [db, kind, revision]);
+  const tree = useMemo(() => loadCategoryTreeView(db, kind, revision), [db, kind, revision]);
 
   return (
     <View style={styles.screen}>
