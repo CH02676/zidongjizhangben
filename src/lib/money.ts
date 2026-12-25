@@ -19,3 +19,19 @@ export function formatCents(cents: number): string {
   const yuanWithSeparators = yuan.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   return `${sign}${yuanWithSeparators}.${fen.toString().padStart(2, '0')}`;
 }
+
+/** 把整数「分」格式化为带货币符号的「元」字符串。 */
+export function formatYuan(cents: number): string {
+  const formatted = formatCents(Math.abs(cents));
+  return cents < 0 ? `-¥${formatted}` : `¥${formatted}`;
+}
+
+/** 解析可带前导负号的「元」金额（用于账户初始余额）；'-0'、'-0.00' 返回 null。 */
+export function parseSignedYuanToCents(input: string): number | null {
+  const trimmed = input.trim();
+  if (trimmed.startsWith('-')) {
+    const abs = parseYuanToCents(trimmed.slice(1));
+    return abs === null || abs === 0 ? null : -abs;
+  }
+  return parseYuanToCents(trimmed);
+}
