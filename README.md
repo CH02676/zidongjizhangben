@@ -25,6 +25,7 @@ npm install
 | `npm start` | 启动 Metro |
 | `npm run android` | 构建并安装 development build 到连接的设备 |
 | `npm run check:permissions` | 校验 `prebuild` 生成的 release 权限基线（release 不申请 INTERNET 等权限，主 manifest `allowBackup="false"`） |
+| `npm run db:generate` | 修改 `src/db/schema.ts` 后生成 Drizzle 迁移 |
 
 ## Android 构建
 
