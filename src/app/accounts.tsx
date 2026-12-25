@@ -10,6 +10,7 @@ import { listAccountsWithBalances } from '@/db/repositories/accounts';
 import type { AccountWithBalance, AppDb } from '@/db/types';
 import { accountTypeLabel } from '@/features/accounts/meta';
 import { useLedgerStore } from '@/stores/ledger';
+import { useTapGuard } from '@/lib/useTapGuard';
 import { colors, radius, spacing } from '@/theme/tokens';
 
 /** 读取账户视图（含已归档）。revision 必须被函数体真实读取，供 React Compiler 推导缓存依赖。 */
@@ -22,6 +23,11 @@ export default function AccountsScreen() {
   const db = useDb();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const allowTap = useTapGuard();
+  const go = (href: Parameters<typeof router.navigate>[0]) => {
+    const key = typeof href === 'string' ? href : JSON.stringify(href);
+    if (allowTap(key)) router.navigate(href);
+  };
   const revision = useLedgerStore((s) => s.revision);
   const bumpRevision = useLedgerStore((s) => s.bumpRevision);
   useFocusEffect(useCallback(() => { bumpRevision(); }, [bumpRevision]));
@@ -34,9 +40,10 @@ export default function AccountsScreen() {
     <Pressable
       key={account.id}
       accessibilityRole="button"
+      android_ripple={{ color: colors.border }}
       accessibilityLabel={archived ? `${account.name}（已归档）` : undefined}
       style={[styles.row, archived && styles.rowArchived]}
-      onPress={() => router.push({ pathname: '/account-edit', params: { id: account.id } })}
+      onPress={() => go({ pathname: '/account-edit', params: { id: account.id } })}
     >
       <CategoryIcon icon={account.icon} color={account.color} />
       <View style={styles.mid}>
@@ -67,8 +74,9 @@ export default function AccountsScreen() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="新增账户"
+        android_ripple={{ color: colors.border }}
         style={[styles.addBtn, { marginBottom: spacing.lg + insets.bottom }]}
-        onPress={() => router.push('/account-edit')}
+        onPress={() => go('/account-edit')}
       >
         <Text style={styles.addText}>+ 新增账户</Text>
       </Pressable>

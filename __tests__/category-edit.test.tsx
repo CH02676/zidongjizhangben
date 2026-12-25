@@ -19,7 +19,7 @@ jest.mock('expo-router', () => ({
       return null;
     },
   },
-  useRouter: () => ({ push: jest.fn(), back: mockBack }),
+  useRouter: () => ({ push: jest.fn(), navigate: jest.fn(), back: mockBack }),
   useLocalSearchParams: () => mockParams,
 }));
 

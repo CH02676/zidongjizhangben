@@ -10,7 +10,7 @@ import { createTestDb } from './helpers/testDb';
 let mockFocusCallback: (() => void) | undefined;
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), navigate: jest.fn(), back: jest.fn() }),
   useFocusEffect: (callback: () => void) => {
     mockFocusCallback = callback;
   },

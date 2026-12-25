@@ -11,6 +11,7 @@ import type { AppDb, CategoryKind } from '@/db/types';
 import { buildCategoryTree, type CategoryNode } from '@/features/categories/tree';
 import { CATEGORY_KIND_LABEL } from '@/features/categories/meta';
 import { useLedgerStore } from '@/stores/ledger';
+import { useTapGuard } from '@/lib/useTapGuard';
 import { colors, radius, spacing } from '@/theme/tokens';
 
 const KIND_OPTIONS: { value: CategoryKind; label: string }[] = [
@@ -28,6 +29,11 @@ export default function CategoriesScreen() {
   const db = useDb();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const allowTap = useTapGuard();
+  const go = (href: Parameters<typeof router.navigate>[0]) => {
+    const key = typeof href === 'string' ? href : JSON.stringify(href);
+    if (allowTap(key)) router.navigate(href);
+  };
   const revision = useLedgerStore((s) => s.revision);
   const bumpRevision = useLedgerStore((s) => s.bumpRevision);
   const [kind, setKind] = useState<CategoryKind>('expense');
@@ -48,9 +54,10 @@ export default function CategoriesScreen() {
             <View key={parent.id} style={styles.group}>
               <Pressable
                 accessibilityRole="button"
+                android_ripple={{ color: colors.border }}
                 accessibilityLabel={parent.archived ? `${parent.name}（已隐藏）` : undefined}
                 style={[styles.row, parent.archived && styles.rowArchived]}
-                onPress={() => router.push({ pathname: '/category-edit', params: { id: parent.id } })}
+                onPress={() => go({ pathname: '/category-edit', params: { id: parent.id } })}
               >
                 <CategoryIcon icon={parent.icon} color={parent.color} />
                 <Text style={styles.name}>{parent.name}</Text>
@@ -61,9 +68,10 @@ export default function CategoriesScreen() {
                 <Pressable
                   key={child.id}
                   accessibilityRole="button"
+                  android_ripple={{ color: colors.border }}
                   accessibilityLabel={child.archived ? `${child.name}（已隐藏）` : undefined}
                   style={[styles.row, styles.childRow, child.archived && styles.rowArchived]}
-                  onPress={() => router.push({ pathname: '/category-edit', params: { id: child.id } })}
+                  onPress={() => go({ pathname: '/category-edit', params: { id: child.id } })}
                 >
                   <View style={styles.childDot} />
                   <Text style={styles.childName}>{child.name}</Text>
@@ -78,8 +86,9 @@ export default function CategoriesScreen() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="新增分类"
+        android_ripple={{ color: colors.border }}
         style={[styles.addBtn, { marginBottom: spacing.lg + insets.bottom }]}
-        onPress={() => router.push({ pathname: '/category-edit', params: { kind } })}
+        onPress={() => go({ pathname: '/category-edit', params: { kind } })}
       >
         <Text style={styles.addText}>+ 新增{CATEGORY_KIND_LABEL[kind]}分类</Text>
       </Pressable>

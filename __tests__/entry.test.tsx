@@ -13,7 +13,7 @@ const mockBack = jest.fn();
 let mockParams: { id?: string } = {};
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: jest.fn(), back: mockBack }),
+  useRouter: () => ({ push: jest.fn(), navigate: jest.fn(), back: mockBack }),
   useLocalSearchParams: () => mockParams,
 }));
 jest.mock('react-native-safe-area-context', () => ({

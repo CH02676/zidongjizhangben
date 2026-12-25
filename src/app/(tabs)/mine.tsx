@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTapGuard } from '@/lib/useTapGuard';
 import { colors, radius, spacing } from '@/theme/tokens';
 
 const ITEMS = [
@@ -11,12 +12,17 @@ const ITEMS = [
 export default function MineScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const allowTap = useTapGuard();
+  const go = (href: Parameters<typeof router.navigate>[0]) => {
+    const key = typeof href === 'string' ? href : JSON.stringify(href);
+    if (allowTap(key)) router.navigate(href);
+  };
   return (
     <View style={[styles.screen, { paddingTop: insets.top + spacing.lg }]}>
       <Text style={styles.title}>我的</Text>
       <View style={styles.card}>
         {ITEMS.map((item) => (
-          <Pressable key={item.href} accessibilityRole="button" style={styles.row} onPress={() => router.push(item.href)}>
+          <Pressable key={item.href} accessibilityRole="button" android_ripple={{ color: colors.border }} style={styles.row} onPress={() => go(item.href)}>
             <Text style={styles.icon}>{item.icon}</Text>
             <Text style={styles.label}>{item.label}</Text>
             <Text style={styles.chevron}>›</Text>
