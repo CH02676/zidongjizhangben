@@ -43,6 +43,7 @@ describe('解析器公共工具', () => {
     expect(classifyDirection('已收款¥30.00')).toBe('income');
     expect(classifyDirection('张三已收钱¥100.00')).toBe('income');
     expect(classifyDirection('您尾号1234账户收入人民币500.00元')).toBe('income');
+    expect(classifyDirection('个人收款码到账¥0.01')).toBe('income');
     expect(classifyDirection('已支付¥12.50')).toBe('expense');
     expect(classifyDirection('付款成功¥18.00')).toBe('expense');
     expect(classifyDirection('转账成功¥100.00')).toBe('expense');

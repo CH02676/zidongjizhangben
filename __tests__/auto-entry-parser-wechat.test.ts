@@ -35,6 +35,9 @@ describe('微信通知解析器', () => {
     expect(parseWechatEvent({ title: '微信支付', text: '张三已收钱¥100.00' })).toMatchObject({ type: 'income', amount: 10000, merchant: '张三' });
     expect(parseWechatEvent({ title: '微信支付', text: '收款¥50.00' })).toMatchObject({ type: 'income', amount: 5000 });
     expect(parseWechatEvent({ title: '微信支付', text: '来自王五的转账¥66.00' })).toMatchObject({ type: 'income', amount: 6600, merchant: '王五' });
+    expect(parseWechatEvent({ title: '微信支付', text: '个人收款码到账¥0.01' })).toEqual({
+      type: 'income', amount: 1, merchant: null, externalId: null, categoryHint: null,
+    });
   });
 
   it('退回/退款 → refund 并带「退款」提示', () => {
