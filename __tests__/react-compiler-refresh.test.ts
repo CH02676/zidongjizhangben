@@ -41,6 +41,7 @@ describe('React Compiler 下的列表刷新依赖', () => {
     ['src/app/(tabs)/index.tsx', 'loadMonthView'],
     ['src/app/accounts.tsx', 'loadAccountsView'],
     ['src/app/categories.tsx', 'loadCategoryTreeView'],
+    ['src/app/(tabs)/stats.tsx', 'loadStatsView'],
   ])('%s 的 memo 缓存条件包含 revision', (relPath, loader) => {
     const code = compileWithReactCompiler(relPath);
     // 确认 React Compiler 确实生效
