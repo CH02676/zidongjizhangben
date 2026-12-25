@@ -5,6 +5,7 @@ import { useDb } from '@/db/DbProvider';
 import { createAccount, getAccount, setAccountArchived, updateAccount } from '@/db/repositories/accounts';
 import type { AccountType } from '@/db/types';
 import { ACCOUNT_TYPES, ACCOUNT_TYPE_VALUES } from '@/features/accounts/meta';
+import { errorMessage } from '@/lib/errors';
 import { formatCents, parseSignedYuanToCents } from '@/lib/money';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
@@ -60,7 +61,7 @@ export default function AccountEditScreen() {
       router.back();
     } catch (err) {
       savedRef.current = false;
-      throw err;
+      setError(errorMessage(err, '保存失败，请重试'));
     }
   }
 
@@ -80,7 +81,7 @@ export default function AccountEditScreen() {
             router.back();
           } catch (err) {
             archiveDoneRef.current = false;
-            throw err;
+            setError(errorMessage(err, '操作失败，请稍后重试'));
           }
         },
       },
@@ -107,7 +108,13 @@ export default function AccountEditScreen() {
         {ACCOUNT_TYPES.map((t) => {
           const active = t.type === type;
           return (
-            <Pressable key={t.type} style={[styles.chip, active && styles.chipActive]} onPress={() => setType(t.type)}>
+            <Pressable
+              key={t.type}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              style={[styles.chip, active && styles.chipActive]}
+              onPress={() => setType(t.type)}
+            >
               <Text style={[styles.chipText, active && styles.chipTextActive]}>{t.icon} {t.label}</Text>
             </Pressable>
           );

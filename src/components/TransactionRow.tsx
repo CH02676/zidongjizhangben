@@ -11,7 +11,7 @@ export function TransactionRow({ item, onPress }: { item: TransactionListItem; o
   const title = item.categoryName ?? (isTransfer ? `转账到${item.toAccountName ?? '账户'}` : '未分类');
   const subtitle = [item.accountName, item.note].filter(Boolean).join(' · ');
   const signedCents = item.type === 'expense' ? -item.amount : item.amount;
-  const amountColor = item.type === 'expense' ? colors.text : item.type === 'income' ? colors.income : colors.transfer;
+  const amountColor = item.type === 'expense' ? colors.expense : item.type === 'income' ? colors.income : colors.transfer;
 
   return (
     <Pressable accessibilityRole="button" style={styles.row} onPress={onPress}>

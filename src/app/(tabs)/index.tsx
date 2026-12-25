@@ -95,7 +95,7 @@ export default function BillHomeScreen() {
           <View style={styles.dayHeader}>
             <Text style={styles.dayTitle}>{formatDayTitle(section.day)}</Text>
             <View style={styles.dayTotals}>
-              {section.expense > 0 ? <Text style={styles.dayTotal}>支 {formatYuan(section.expense)}</Text> : null}
+              {section.expense > 0 ? <Text style={[styles.dayTotal, styles.dayExpense]}>支 {formatYuan(section.expense)}</Text> : null}
               {section.income > 0 ? <Text style={[styles.dayTotal, styles.dayIncome]}>收 {formatYuan(section.income)}</Text> : null}
             </View>
           </View>
@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
   summaryCard: { flexDirection: 'row', backgroundColor: colors.card, marginHorizontal: spacing.lg, borderRadius: radius.lg, paddingVertical: spacing.lg, marginBottom: spacing.sm },
   summaryItem: { flex: 1, alignItems: 'center', gap: spacing.xs },
   summaryLabel: { fontSize: 12, color: colors.textSecondary },
-  summaryExpense: { fontSize: 17, fontWeight: '700', color: colors.text },
+  summaryExpense: { fontSize: 17, fontWeight: '700', color: colors.expense },
   summaryIncome: { fontSize: 17, fontWeight: '700', color: colors.income },
   summaryBalance: { fontSize: 17, fontWeight: '700', color: colors.primary },
   listContent: { paddingBottom: 96 },
@@ -131,6 +131,7 @@ const styles = StyleSheet.create({
   dayTitle: { fontSize: 13, color: colors.textSecondary },
   dayTotals: { flexDirection: 'row', gap: spacing.sm },
   dayTotal: { fontSize: 12, color: colors.textSecondary },
+  dayExpense: { color: colors.expense },
   dayIncome: { color: colors.income },
   fab: { position: 'absolute', right: spacing.xl, bottom: spacing.xl, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   fabText: { fontSize: 30, color: '#FFFFFF', lineHeight: 32 },

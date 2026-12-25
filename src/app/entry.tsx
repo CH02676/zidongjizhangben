@@ -17,6 +17,7 @@ import { buildCategoryTree } from '@/features/categories/tree';
 import { applyKeypadKey, keypadTextToCents, type KeypadKey } from '@/features/transactions/keypad';
 import { validateTransactionDraft, type FieldErrors } from '@/features/transactions/validation';
 import { formatDateButton, setDatePart, toLocalIso } from '@/lib/date';
+import { errorMessage } from '@/lib/errors';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
 
@@ -34,6 +35,7 @@ export default function EntryScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const rawId = Array.isArray(id) ? id[0] : id;
   const [editing] = useState(() => (rawId ? getTransaction(db, rawId) : null));
+  const notFound = Boolean(rawId) && !editing;
 
   const [type, setType] = useState<TransactionType>(editing?.type ?? 'expense');
   const [amountText, setAmountText] = useState(() => {
@@ -48,11 +50,21 @@ export default function EntryScreen() {
   const [occurredAt, setOccurredAt] = useState(() => editing?.occurredAt ?? toLocalIso(new Date()));
   const [note, setNote] = useState(editing?.note ?? '');
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [submitError, setSubmitError] = useState('');
   const [dateOpen, setDateOpen] = useState(false);
   const savedRef = useRef(false);
+  const deleteDoneRef = useRef(false);
 
-  const accounts = listAccounts(db);
-  const tree = type === 'transfer' ? [] : buildCategoryTree(listCategories(db, type).filter((c) => !c.archived));
+  // 新选择只提供未归档账户/分类；编辑时额外保留当前引用的已归档项显示原值
+  const accounts = listAccounts(db, { includeArchived: true }).filter(
+    (a) => !a.archived || a.id === accountId || a.id === toAccountId,
+  );
+  const allCategories = type === 'transfer' ? [] : listCategories(db, type);
+  const currentCategory = categoryId ? allCategories.find((c) => c.id === categoryId) : undefined;
+  const visibleCategories = allCategories.filter(
+    (c) => !c.archived || c.id === categoryId || c.id === currentCategory?.parentId,
+  );
+  const tree = type === 'transfer' ? [] : buildCategoryTree(visibleCategories);
   const selectedParent = tree.find((p) => p.id === categoryId || p.children.some((c) => c.id === categoryId)) ?? null;
   const amountCents = keypadTextToCents(amountText);
 
@@ -65,6 +77,7 @@ export default function EntryScreen() {
     setType(next);
     setCategoryId(null);
     setErrors({});
+    setSubmitError('');
   }
 
   function onSelectCategory(nextId: string) {
@@ -74,6 +87,7 @@ export default function EntryScreen() {
 
   function onSave() {
     if (savedRef.current) return;
+    setSubmitError('');
     const category = type === 'transfer' ? null : categoryId;
     const to = type === 'transfer' ? toAccountId : null;
     const draft = { type, amount: amountCents, categoryId: category, accountId, toAccountId: to, occurredAt, note };
@@ -97,7 +111,9 @@ export default function EntryScreen() {
       router.back();
     } catch (err) {
       savedRef.current = false;
-      throw err;
+      const message = errorMessage(err, '保存失败，请重试');
+      setSubmitError(message);
+      Alert.alert('保存失败', message);
     }
   }
 
@@ -109,23 +125,47 @@ export default function EntryScreen() {
         text: '删除',
         style: 'destructive',
         onPress: () => {
-          deleteTransaction(db, editing.id);
-          bumpRevision();
-          router.back();
+          if (deleteDoneRef.current) return;
+          deleteDoneRef.current = true;
+          try {
+            deleteTransaction(db, editing.id);
+            bumpRevision();
+            router.back();
+          } catch (err) {
+            deleteDoneRef.current = false;
+            const message = errorMessage(err, '删除失败，请重试');
+            setSubmitError(message);
+            Alert.alert('删除失败', message);
+          }
         },
       },
     ]);
   }
 
+  if (notFound) {
+    return (
+      <View style={styles.screen}>
+        <View style={[styles.topBar, { paddingTop: insets.top + spacing.sm }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="返回" hitSlop={12} onPress={() => router.back()}>
+            <Text style={styles.topAction}>返回</Text>
+          </Pressable>
+          <Text style={styles.topTitle}>编辑记录</Text>
+          <View style={styles.deleteSpacer} />
+        </View>
+        <Text style={styles.notFound}>记录不存在</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screen}>
       <View style={[styles.topBar, { paddingTop: insets.top + spacing.sm }]}>
-        <Pressable accessibilityLabel="关闭" hitSlop={12} onPress={() => router.back()}>
+        <Pressable accessibilityRole="button" accessibilityLabel="关闭" hitSlop={12} onPress={() => router.back()}>
           <Text style={styles.topAction}>取消</Text>
         </Pressable>
         <Text style={styles.topTitle}>{editing ? '编辑记录' : '记一笔'}</Text>
         {editing ? (
-          <Pressable accessibilityLabel="删除记录" hitSlop={12} onPress={onDelete}>
+          <Pressable accessibilityRole="button" accessibilityLabel="删除记录" hitSlop={12} onPress={onDelete}>
             <Text style={[styles.topAction, styles.topDanger]}>删除</Text>
           </Pressable>
         ) : (
@@ -154,11 +194,19 @@ export default function EntryScreen() {
                 {tree.map((parent) => {
                   const active = parent.id === categoryId || parent.children.some((c) => c.id === categoryId);
                   return (
-                    <Pressable key={parent.id} style={styles.catItem} onPress={() => onSelectCategory(parent.id)}>
+                    <Pressable
+                      key={parent.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      style={styles.catItem}
+                      onPress={() => onSelectCategory(parent.id)}
+                    >
                       <View style={[styles.iconRing, active && styles.iconRingActive]}>
                         <CategoryIcon icon={parent.icon} color={parent.color} size={44} />
                       </View>
-                      <Text style={[styles.catName, active && styles.catNameActive]}>{parent.name}</Text>
+                      <Text style={[styles.catName, active && styles.catNameActive]}>
+                        {parent.name}{parent.archived ? '（已隐藏）' : ''}
+                      </Text>
                     </Pressable>
                   );
                 })}
@@ -166,11 +214,19 @@ export default function EntryScreen() {
             )}
             {selectedParent && selectedParent.children.length > 0 ? (
               <View style={styles.chipWrap}>
-                {selectedParent.children.filter((c) => !c.archived).map((child) => {
+                {selectedParent.children.filter((c) => !c.archived || c.id === categoryId).map((child) => {
                   const active = child.id === categoryId;
                   return (
-                    <Pressable key={child.id} style={[styles.chip, active && styles.chipActive]} onPress={() => onSelectCategory(child.id)}>
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{child.name}</Text>
+                    <Pressable
+                      key={child.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => onSelectCategory(child.id)}
+                    >
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                        {child.name}{child.archived ? '（已隐藏）' : ''}
+                      </Text>
                     </Pressable>
                   );
                 })}
@@ -186,8 +242,16 @@ export default function EntryScreen() {
             {accounts.map((account) => {
               const active = account.id === accountId;
               return (
-                <Pressable key={account.id} style={[styles.chip, active && styles.chipActive]} onPress={() => { setAccountId(account.id); setErrors((e) => ({ ...e, accountId: undefined, toAccountId: undefined })); }}>
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{account.icon} {account.name}</Text>
+                <Pressable
+                  key={account.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={[styles.chip, active && styles.chipActive]}
+                  onPress={() => { setAccountId(account.id); setErrors((e) => ({ ...e, accountId: undefined, toAccountId: undefined })); }}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    {account.icon} {account.name}{account.archived ? '（已归档）' : ''}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -200,8 +264,16 @@ export default function EntryScreen() {
                 {accounts.map((account) => {
                   const active = account.id === toAccountId;
                   return (
-                    <Pressable key={account.id} style={[styles.chip, active && styles.chipActive]} onPress={() => { setToAccountId(account.id); setErrors((e) => ({ ...e, toAccountId: undefined })); }}>
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{account.icon} {account.name}</Text>
+                    <Pressable
+                      key={account.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => { setToAccountId(account.id); setErrors((e) => ({ ...e, toAccountId: undefined })); }}
+                    >
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                        {account.icon} {account.name}{account.archived ? '（已归档）' : ''}
+                      </Text>
                     </Pressable>
                   );
                 })}
@@ -212,7 +284,12 @@ export default function EntryScreen() {
         </View>
 
         <View style={styles.section}>
-          <Pressable style={styles.dateRow} onPress={() => setDateOpen(true)}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`日期 ${formatDateButton(occurredAt)}`}
+            style={styles.dateRow}
+            onPress={() => setDateOpen(true)}
+          >
             <Text style={styles.sectionTitle}>日期</Text>
             <Text style={styles.dateValue}>{formatDateButton(occurredAt)} ›</Text>
           </Pressable>
@@ -229,7 +306,8 @@ export default function EntryScreen() {
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom }]}>
         <NumericKeypad onKey={onKey} />
-        <Pressable accessibilityLabel="保存" style={styles.saveBtn} onPress={onSave}>
+        {submitError ? <Text accessibilityRole="alert" style={styles.submitError}>{submitError}</Text> : null}
+        <Pressable accessibilityRole="button" accessibilityLabel="保存" style={styles.saveBtn} onPress={onSave}>
           <Text style={styles.saveText}>保存</Text>
         </Pressable>
       </View>
@@ -251,6 +329,7 @@ const styles = StyleSheet.create({
   topDanger: { color: colors.danger },
   deleteSpacer: { minWidth: 30 },
   topTitle: { fontSize: 17, fontWeight: '600', color: colors.text },
+  notFound: { padding: spacing.xl, fontSize: 14, color: colors.textSecondary, textAlign: 'center' },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
   segmentWrap: { marginBottom: spacing.md },
@@ -272,6 +351,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, color: colors.text },
   chipTextActive: { color: colors.primary, fontWeight: '600' },
   error: { fontSize: 12, color: colors.danger, marginTop: spacing.xs },
+  submitError: { fontSize: 12, color: colors.danger, textAlign: 'center', paddingTop: spacing.sm, paddingHorizontal: spacing.lg },
   dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.card, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: spacing.md, marginBottom: spacing.sm },
   dateValue: { fontSize: 14, color: colors.primary },
   noteInput: { backgroundColor: colors.card, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: spacing.md, fontSize: 14, color: colors.text },

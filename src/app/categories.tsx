@@ -48,6 +48,7 @@ export default function CategoriesScreen() {
             <View key={parent.id} style={styles.group}>
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={parent.archived ? `${parent.name}（已隐藏）` : undefined}
                 style={[styles.row, parent.archived && styles.rowArchived]}
                 onPress={() => router.push({ pathname: '/category-edit', params: { id: parent.id } })}
               >
@@ -60,6 +61,7 @@ export default function CategoriesScreen() {
                 <Pressable
                   key={child.id}
                   accessibilityRole="button"
+                  accessibilityLabel={child.archived ? `${child.name}（已隐藏）` : undefined}
                   style={[styles.row, styles.childRow, child.archived && styles.rowArchived]}
                   onPress={() => router.push({ pathname: '/category-edit', params: { id: child.id } })}
                 >

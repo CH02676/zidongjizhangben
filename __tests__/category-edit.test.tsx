@@ -2,6 +2,7 @@ import { Alert } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { DbProvider } from '../src/db/DbProvider';
 import CategoryEditScreen from '../src/app/category-edit';
+import * as categoriesRepo from '../src/db/repositories/categories';
 import {
   createCategory, getCategory, listCategories, setCategoryArchived,
 } from '../src/db/repositories/categories';
@@ -288,5 +289,74 @@ describe('分类编辑页', () => {
     expect(alertSpy).toHaveBeenCalled();
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(getCategory(db, category.id)?.archived).toBe(true);
+  });
+
+  it('保存写入失败时显示错误并允许重试', async () => {
+    const { db } = await createTestDb();
+    const createSpy = jest.spyOn(categoriesRepo, 'createCategory').mockImplementation(() => {
+      throw new Error('写入失败');
+    });
+
+    await render(
+      <DbProvider db={db}>
+        <CategoryEditScreen />
+      </DbProvider>,
+    );
+
+    await fireEvent.changeText(screen.getByPlaceholderText('例如：咖啡'), '咖啡');
+    await fireEvent.press(screen.getByLabelText('保存分类'));
+    expect(screen.getByText('写入失败')).toBeTruthy();
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(listCategories(db)).toHaveLength(0);
+
+    createSpy.mockRestore();
+    await fireEvent.press(screen.getByLabelText('保存分类'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(listCategories(db)).toHaveLength(1);
+  });
+
+  it('隐藏失败时显示错误、保留分类状态并允许重试', async () => {
+    const { db } = await createTestDb();
+    const category = createCategory(db, { name: '咖啡', kind: 'expense' });
+    mockParams = { id: category.id };
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+    });
+    const archiveSpy = jest.spyOn(categoriesRepo, 'setCategoryArchived').mockImplementation(() => {
+      throw new Error('隐藏失败啦');
+    });
+
+    await render(
+      <DbProvider db={db}>
+        <CategoryEditScreen />
+      </DbProvider>,
+    );
+
+    await fireEvent.press(screen.getByLabelText('隐藏分类'));
+    expect(screen.getByText('隐藏失败啦')).toBeTruthy();
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(getCategory(db, category.id)?.archived).toBe(false);
+
+    archiveSpy.mockRestore();
+    await fireEvent.press(screen.getByLabelText('隐藏分类'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(getCategory(db, category.id)?.archived).toBe(true);
+    alertSpy.mockRestore();
+  });
+
+  it('上级分类选项带无障碍选中状态，当前已隐藏上级保留可选', async () => {
+    const { db } = await createTestDb();
+    const parent = createCategory(db, { name: '餐饮', kind: 'expense' });
+    const child = createCategory(db, { name: '午餐', kind: 'expense', parentId: parent.id });
+    mockParams = { id: child.id };
+
+    await render(
+      <DbProvider db={db}>
+        <CategoryEditScreen />
+      </DbProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: /餐饮/, selected: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '无（一级分类）', selected: false })).toBeTruthy();
   });
 });

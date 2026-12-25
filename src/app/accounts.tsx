@@ -34,6 +34,7 @@ export default function AccountsScreen() {
     <Pressable
       key={account.id}
       accessibilityRole="button"
+      accessibilityLabel={archived ? `${account.name}（已归档）` : undefined}
       style={[styles.row, archived && styles.rowArchived]}
       onPress={() => router.push({ pathname: '/account-edit', params: { id: account.id } })}
     >

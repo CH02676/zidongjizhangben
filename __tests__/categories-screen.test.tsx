@@ -73,6 +73,8 @@ describe('分类管理页', () => {
     expect(screen.getByText('早餐')).toBeTruthy();
     expect(screen.getByText('咖啡')).toBeTruthy();
     expect(screen.getAllByText('已隐藏')).toHaveLength(2);
+    expect(screen.getByLabelText('早餐（已隐藏）')).toBeTruthy();
+    expect(screen.getByLabelText('咖啡（已隐藏）')).toBeTruthy();
   });
 
   it('点击新增按钮携带当前类型跳转，点击分类行跳转到编辑页', async () => {

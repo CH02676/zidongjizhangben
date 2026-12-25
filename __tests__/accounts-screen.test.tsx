@@ -113,6 +113,8 @@ describe('账户管理页', () => {
     expect(screen.getByText('已归档')).toBeTruthy();
     expect(screen.getByText('在用账户')).toBeTruthy();
     expect(screen.getByText('旧账户')).toBeTruthy();
+    // 已归档行带无障碍标签说明状态
+    expect(screen.getByLabelText('旧账户（已归档）')).toBeTruthy();
 
     await fireEvent.press(screen.getByText('旧账户'));
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/account-edit', params: { id: archived.id } });

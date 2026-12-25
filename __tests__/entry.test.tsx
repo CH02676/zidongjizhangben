@@ -2,8 +2,9 @@ import { Alert } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { DbProvider } from '../src/db/DbProvider';
 import EntryScreen from '../src/app/entry';
-import { createAccount } from '../src/db/repositories/accounts';
-import { createCategory } from '../src/db/repositories/categories';
+import { createAccount, setAccountArchived } from '../src/db/repositories/accounts';
+import { createCategory, setCategoryArchived } from '../src/db/repositories/categories';
+import * as transactionsRepo from '../src/db/repositories/transactions';
 import { createTransaction, listTransactionsByRange } from '../src/db/repositories/transactions';
 import { toLocalIso } from '../src/lib/date';
 import { createTestDb } from './helpers/testDb';
@@ -239,5 +240,198 @@ describe('记一笔页', () => {
 
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(allTransactions(db)).toHaveLength(1);
+  });
+
+  it('id 对应记录不存在时显示「记录不存在」与返回按钮，而不是进入新建模式', async () => {
+    const { db } = await createTestDb();
+    mockParams = { id: 'missing-transaction' };
+
+    await render(
+      <DbProvider db={db}>
+        <EntryScreen />
+      </DbProvider>,
+    );
+
+    expect(screen.getByText('记录不存在')).toBeTruthy();
+    expect(screen.queryByLabelText('保存')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('返回'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('编辑引用已归档账户与已隐藏分类的记录时显示标注并可正常保存', async () => {
+    const { db } = await createTestDb();
+    const account = createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+    const hiddenAccount = createAccount(db, { name: '闲置卡', type: 'debit', initialBalance: 0 });
+    const parent = createCategory(db, { name: '餐饮', kind: 'expense' });
+    const lunch = createCategory(db, { name: '午餐', kind: 'expense', parentId: parent.id });
+    const hiddenCategory = createCategory(db, { name: '零食', kind: 'expense' });
+    const tx = createTransaction(db, {
+      type: 'expense',
+      amount: 1500,
+      categoryId: lunch.id,
+      accountId: account.id,
+      toAccountId: null,
+      occurredAt: toLocalIso(new Date()),
+      note: null,
+    });
+    setAccountArchived(db, account.id, true);
+    setAccountArchived(db, hiddenAccount.id, true);
+    setCategoryArchived(db, lunch.id, true);
+    setCategoryArchived(db, hiddenCategory.id, true);
+    mockParams = { id: tx.id };
+
+    await render(
+      <DbProvider db={db}>
+        <EntryScreen />
+      </DbProvider>,
+    );
+
+    expect(screen.getByText(/现金（已归档）/)).toBeTruthy();
+    expect(screen.getByText(/午餐（已隐藏）/)).toBeTruthy();
+    // 未被引用的已归档账户/分类不出现在可选项中
+    expect(screen.queryByText(/闲置卡/)).toBeNull();
+    expect(screen.queryByText(/零食/)).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText('保存'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    const rows = allTransactions(db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: tx.id, accountName: '现金', categoryName: '午餐', amount: 1500 });
+  });
+
+  it('保存写入失败时提示错误、保留页面并允许重试', async () => {
+    const { db } = await createTestDb();
+    createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+    createCategory(db, { name: '餐饮', kind: 'expense' });
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const createSpy = jest.spyOn(transactionsRepo, 'createTransaction').mockImplementation(() => {
+      throw new Error('磁盘已满');
+    });
+
+    await render(
+      <DbProvider db={db}>
+        <EntryScreen />
+      </DbProvider>,
+    );
+
+    await fireEvent.press(screen.getByLabelText('2'));
+    await fireEvent.press(screen.getByText('餐饮'));
+    await fireEvent.press(screen.getByLabelText('保存'));
+
+    expect(alertSpy).toHaveBeenCalledWith('保存失败', '磁盘已满');
+    expect(screen.getByText('磁盘已满')).toBeTruthy();
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(allTransactions(db)).toHaveLength(0);
+
+    createSpy.mockRestore();
+    await fireEvent.press(screen.getByLabelText('保存'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(allTransactions(db)).toHaveLength(1);
+    alertSpy.mockRestore();
+  });
+
+  it('删除失败时提示错误、保留记录并允许重试', async () => {
+    const { db } = await createTestDb();
+    const account = createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+    const category = createCategory(db, { name: '餐饮', kind: 'expense' });
+    const tx = createTransaction(db, {
+      type: 'expense', amount: 800, categoryId: category.id, accountId: account.id,
+      toAccountId: null, occurredAt: toLocalIso(new Date()), note: null,
+    });
+    mockParams = { id: tx.id };
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
+      buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+    });
+    const deleteSpy = jest.spyOn(transactionsRepo, 'deleteTransaction').mockImplementation(() => {
+      throw new Error('数据库被占用');
+    });
+
+    await render(
+      <DbProvider db={db}>
+        <EntryScreen />
+      </DbProvider>,
+    );
+
+    await fireEvent.press(screen.getByLabelText('删除记录'));
+    expect(alertSpy).toHaveBeenCalledWith('删除失败', '数据库被占用');
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(allTransactions(db)).toHaveLength(1);
+
+    deleteSpy.mockRestore();
+    await fireEvent.press(screen.getByLabelText('删除记录'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(allTransactions(db)).toHaveLength(0);
+    alertSpy.mockRestore();
+  });
+
+  it('收入模式保存写入收入分类且 toAccountId 为空', async () => {
+    const { db } = await createTestDb();
+    const account = createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+    const salary = createCategory(db, { name: '工资', kind: 'income' });
+
+    await render(
+      <DbProvider db={db}>
+        <EntryScreen />
+      </DbProvider>,
+    );
+
+    await fireEvent.press(screen.getByText('收入'));
+    await fireEvent.press(screen.getByLabelText('8'));
+    await fireEvent.press(screen.getByLabelText('0'));
+    await fireEvent.press(screen.getByText('工资'));
+    await fireEvent.press(screen.getByLabelText('保存'));
+
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    const rows = allTransactions(db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      type: 'income', amount: 8000, accountId: account.id, categoryId: salary.id, toAccountId: null,
+    });
+  });
+
+  it('转账模式保存写入转出与转入账户且分类为空', async () => {
+    const { db } = await createTestDb();
+    const cash = createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+    const card = createAccount(db, { name: '银行卡', type: 'debit', initialBalance: 0 });
+    createCategory(db, { name: '餐饮', kind: 'expense' });
+
+    await render(
+      <DbProvider db={db}>
+        <EntryScreen />
+      </DbProvider>,
+    );
+
+    await fireEvent.press(screen.getByText('转账'));
+    await fireEvent.press(screen.getByLabelText('5'));
+    await fireEvent.press(screen.getByLabelText('0'));
+    // [0] 为转出账户，[1] 为转入账户
+    await fireEvent.press(screen.getAllByText(/银行卡/)[1]);
+    await fireEvent.press(screen.getByLabelText('保存'));
+
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    const rows = allTransactions(db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      type: 'transfer', amount: 5000, accountId: cash.id, toAccountId: card.id, categoryId: null,
+    });
+  });
+  it('核心表单控件暴露按钮角色与选中态', async () => {
+    const { db } = await createTestDb();
+    createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+    createCategory(db, { name: '餐饮', kind: 'expense' });
+
+    await render(
+      <DbProvider db={db}>
+        <EntryScreen />
+      </DbProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: '关闭' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /日期/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /现金/, selected: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /餐饮/, selected: false })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: /餐饮/ }));
+    expect(screen.getByRole('button', { name: /餐饮/, selected: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '保存' })).toBeTruthy();
   });
 });

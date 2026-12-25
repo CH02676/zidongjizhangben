@@ -2,6 +2,7 @@ import { Alert } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { DbProvider } from '../src/db/DbProvider';
 import AccountEditScreen from '../src/app/account-edit';
+import * as accountsRepo from '../src/db/repositories/accounts';
 import {
   createAccount, getAccount, listAccounts, setAccountArchived,
 } from '../src/db/repositories/accounts';
@@ -275,5 +276,72 @@ describe('账户编辑页', () => {
     expect(alertSpy).toHaveBeenCalled();
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(getAccount(db, account.id)?.archived).toBe(true);
+  });
+
+  it('保存写入失败时显示错误并允许重试', async () => {
+    const { db } = await createTestDb();
+    const createSpy = jest.spyOn(accountsRepo, 'createAccount').mockImplementation(() => {
+      throw new Error('写入失败');
+    });
+
+    await render(
+      <DbProvider db={db}>
+        <AccountEditScreen />
+      </DbProvider>,
+    );
+
+    await fireEvent.changeText(screen.getByPlaceholderText('例如：招商银行储蓄卡'), '现金');
+    await fireEvent.press(screen.getByLabelText('保存账户'));
+    expect(screen.getByText('写入失败')).toBeTruthy();
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(listAccounts(db)).toHaveLength(0);
+
+    createSpy.mockRestore();
+    await fireEvent.press(screen.getByLabelText('保存账户'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(listAccounts(db)).toHaveLength(1);
+  });
+
+  it('归档失败时显示错误、保留账户并允许重试', async () => {
+    const { db } = await createTestDb();
+    const account = createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+    mockParams = { id: account.id };
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
+      buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+    });
+    const archiveSpy = jest.spyOn(accountsRepo, 'setAccountArchived').mockImplementation(() => {
+      throw new Error('归档失败啦');
+    });
+
+    await render(
+      <DbProvider db={db}>
+        <AccountEditScreen />
+      </DbProvider>,
+    );
+
+    await fireEvent.press(screen.getByLabelText('归档账户'));
+    expect(screen.getByText('归档失败啦')).toBeTruthy();
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(getAccount(db, account.id)?.archived).toBe(false);
+
+    archiveSpy.mockRestore();
+    await fireEvent.press(screen.getByLabelText('归档账户'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(getAccount(db, account.id)?.archived).toBe(true);
+    alertSpy.mockRestore();
+  });
+  it('账户类型选项暴露按钮角色与选中态', async () => {
+    const { db } = await createTestDb();
+
+    await render(
+      <DbProvider db={db}>
+        <AccountEditScreen />
+      </DbProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: /现金/, selected: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: /信用卡/ }));
+    expect(screen.getByRole('button', { name: /信用卡/, selected: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /现金/, selected: false })).toBeTruthy();
   });
 });

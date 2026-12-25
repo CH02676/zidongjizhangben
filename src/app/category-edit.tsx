@@ -7,6 +7,7 @@ import { createCategory, getCategory, listCategories, setCategoryArchived, updat
 import type { CategoryKind } from '@/db/types';
 import { CATEGORY_COLOR_CHOICES, CATEGORY_ICON_CHOICES, CATEGORY_KIND_LABEL } from '@/features/categories/meta';
 import { validateCategoryDraft } from '@/features/categories/validation';
+import { errorMessage } from '@/lib/errors';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
 
@@ -64,7 +65,7 @@ export default function CategoryEditScreen() {
       router.back();
     } catch (err) {
       savedRef.current = false;
-      setError((err as Error).message);
+      setError(errorMessage(err, '保存失败，请重试'));
     }
   }
 
@@ -84,7 +85,7 @@ export default function CategoryEditScreen() {
             router.back();
           } catch (err) {
             archiveDoneRef.current = false;
-            setError((err as Error).message);
+            setError(errorMessage(err, '操作失败，请稍后重试'));
           }
         },
       },
