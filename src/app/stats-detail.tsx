@@ -1,14 +1,16 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { SectionList, StyleSheet, Text, View } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { EmptyState } from '@/components/EmptyState';
 import { TransactionRow } from '@/components/TransactionRow';
 import { useDb } from '@/db/DbProvider';
 import { listCategoryTransactions } from '@/db/repositories/stats';
-import type { TransactionListItem } from '@/db/types';
+import type { AppDb, TransactionListItem } from '@/db/types';
 import { groupTransactionsByDay, type DayGroup } from '@/features/transactions/groupByDay';
 import { formatDayTitle } from '@/lib/date';
 import { formatYuan } from '@/lib/money';
+import { useTapGuard } from '@/lib/useTapGuard';
+import { useLedgerStore } from '@/stores/ledger';
 import { colors, spacing } from '@/theme/tokens';
 
 type Section = DayGroup & { data: TransactionListItem[] };
@@ -17,18 +19,40 @@ function first(v: string | string[] | undefined): string {
   return Array.isArray(v) ? v[0] ?? '' : v ?? '';
 }
 
+/** 下钻页流水读取。revision 必须被函数体真实读取，供 React Compiler 推导缓存依赖。 */
+export function loadStatsDetailView(
+  db: AppDb,
+  startIso: string,
+  endIso: string,
+  categoryId: string,
+  revision: number,
+): TransactionListItem[] {
+  if (revision < 0) return [];
+  if (!categoryId || !startIso || !endIso) return [];
+  return listCategoryTransactions(db, startIso, endIso, categoryId);
+}
+
 export default function StatsDetailScreen() {
   const db = useDb();
   const router = useRouter();
+  const allowTap = useTapGuard();
+  const revision = useLedgerStore((s) => s.revision);
+  const bumpRevision = useLedgerStore((s) => s.bumpRevision);
   const params = useLocalSearchParams<{ startIso?: string; endIso?: string; categoryId?: string; name?: string }>();
   const startIso = first(params.startIso);
   const endIso = first(params.endIso);
   const categoryId = first(params.categoryId);
   const name = first(params.name) || '分类明细';
 
+  useFocusEffect(
+    useCallback(() => {
+      bumpRevision();
+    }, [bumpRevision]),
+  );
+
   const items = useMemo(
-    () => (categoryId && startIso && endIso ? listCategoryTransactions(db, startIso, endIso, categoryId) : []),
-    [db, categoryId, startIso, endIso],
+    () => loadStatsDetailView(db, startIso, endIso, categoryId, revision),
+    [db, startIso, endIso, categoryId, revision],
   );
   const sections = useMemo<Section[]>(
     () => groupTransactionsByDay(items).map((g) => ({ ...g, data: g.items })),
@@ -55,7 +79,7 @@ export default function StatsDetailScreen() {
           </View>
         )}
         renderItem={({ item }) => (
-          <TransactionRow item={item} onPress={() => router.navigate({ pathname: '/entry', params: { id: item.id } })} />
+          <TransactionRow item={item} onPress={() => { if (allowTap(`/entry:${item.id}`)) router.navigate({ pathname: '/entry', params: { id: item.id } }); }} />
         )}
       />
     </View>
