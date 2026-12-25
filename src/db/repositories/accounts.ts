@@ -61,7 +61,7 @@ export function setAccountArchived(db: AppDb, id: string, archived: boolean): vo
   db.update(accounts).set({ archived, updatedAt: toLocalIso(new Date()) }).where(eq(accounts.id, id)).run();
 }
 
-export function listAccountsWithBalances(db: AppDb): AccountWithBalance[] {
+export function listAccountsWithBalances(db: AppDb, options: { includeArchived?: boolean } = {}): AccountWithBalance[] {
   const balance = sql<number>`${accounts.initialBalance} + coalesce((
     select sum(case
       when t.type = 'income' then t.amount
@@ -72,10 +72,10 @@ export function listAccountsWithBalances(db: AppDb): AccountWithBalance[] {
     from transactions t
     where t.account_id = "accounts"."id" or t.to_account_id = "accounts"."id"
   ), 0)`;
-  return db
+  const rows = db
     .select({ ...getTableColumns(accounts), balance })
     .from(accounts)
-    .where(eq(accounts.archived, false))
     .orderBy(asc(accounts.sortOrder), asc(accounts.createdAt))
     .all() as AccountWithBalance[];
+  return options.includeArchived ? rows : rows.filter((a) => !a.archived);
 }

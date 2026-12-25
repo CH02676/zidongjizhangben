@@ -58,4 +58,18 @@ describe('accounts 仓库', () => {
     expect(balances[a1.id]).toBe(10000 + 5000 - 2500 - 3000 + 2000);
     expect(balances[a2.id]).toBe(50000 + 3000 - 2000);
   });
+
+  it('listAccountsWithBalances 默认排除已归档，includeArchived 包含已归档且余额正确', async () => {
+    const { db, a1, a2 } = await setup();
+    addTx(db, { type: 'expense', amount: 1000, accountId: a1.id });
+    setAccountArchived(db, a1.id, true);
+
+    expect(listAccountsWithBalances(db).map((a) => a.id)).toEqual([a2.id]);
+
+    const all = listAccountsWithBalances(db, { includeArchived: true });
+    expect(all.map((a) => a.id)).toEqual([a1.id, a2.id]);
+    expect(all.find((a) => a.id === a1.id)?.balance).toBe(10000 - 1000);
+    expect(all.find((a) => a.id === a1.id)?.archived).toBe(true);
+    expect(all.find((a) => a.id === a2.id)?.balance).toBe(50000);
+  });
 });

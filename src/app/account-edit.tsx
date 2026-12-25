@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useDb } from '@/db/DbProvider';
 import { createAccount, getAccount, setAccountArchived, updateAccount } from '@/db/repositories/accounts';
 import type { AccountType } from '@/db/types';
-import { ACCOUNT_TYPES } from '@/features/accounts/meta';
+import { ACCOUNT_TYPES, ACCOUNT_TYPE_VALUES } from '@/features/accounts/meta';
 import { formatCents, parseSignedYuanToCents } from '@/lib/money';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
@@ -13,18 +13,36 @@ export default function AccountEditScreen() {
   const db = useDb();
   const router = useRouter();
   const bumpRevision = useLedgerStore((s) => s.bumpRevision);
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  const [editing] = useState(() => (id ? getAccount(db, id) : null));
+  const { id, type: typeParam } = useLocalSearchParams<{ id?: string | string[]; type?: string | string[] }>();
+  const rawId = Array.isArray(id) ? id[0] : id;
+  const rawType = Array.isArray(typeParam) ? typeParam[0] : typeParam;
+  const [editing] = useState(() => (rawId ? getAccount(db, rawId) : null));
+  const notFound = Boolean(rawId) && !editing;
 
   const [name, setName] = useState(editing?.name ?? '');
-  const [type, setType] = useState<AccountType>(editing?.type ?? 'cash');
-  const [balanceText, setBalanceText] = useState(() => {
-    if (!editing) return '';
-    return editing.initialBalance < 0 ? `-${formatCents(-editing.initialBalance).replace(/,/g, '')}` : formatCents(editing.initialBalance).replace(/,/g, '');
+  const [type, setType] = useState<AccountType>(() => {
+    if (editing) return editing.type;
+    return rawType && (ACCOUNT_TYPE_VALUES as string[]).includes(rawType) ? (rawType as AccountType) : 'cash';
   });
+  const [balanceText, setBalanceText] = useState(() => (editing ? formatCents(editing.initialBalance).replace(/,/g, '') : ''));
   const [error, setError] = useState('');
+  const savedRef = useRef(false);
+  const archiveDoneRef = useRef(false);
+
+  const title = rawId ? '编辑账户' : '新增账户';
+
+  function onChangeName(text: string) {
+    setName(text);
+    if (error) setError('');
+  }
+
+  function onChangeBalance(text: string) {
+    setBalanceText(text);
+    if (error) setError('');
+  }
 
   function onSave() {
+    if (savedRef.current) return;
     if (!name.trim()) {
       setError('请输入账户名称');
       return;
@@ -34,10 +52,16 @@ export default function AccountEditScreen() {
       setError('初始余额格式不正确');
       return;
     }
-    if (editing) updateAccount(db, editing.id, { name, type, initialBalance });
-    else createAccount(db, { name, type, initialBalance });
-    bumpRevision();
-    router.back();
+    savedRef.current = true;
+    try {
+      if (editing) updateAccount(db, editing.id, { name, type, initialBalance });
+      else createAccount(db, { name, type, initialBalance });
+      bumpRevision();
+      router.back();
+    } catch (err) {
+      savedRef.current = false;
+      throw err;
+    }
   }
 
   function onArchive() {
@@ -48,18 +72,35 @@ export default function AccountEditScreen() {
         text: editing.archived ? '恢复' : '归档',
         style: editing.archived ? 'default' : 'destructive',
         onPress: () => {
-          setAccountArchived(db, editing.id, !editing.archived);
-          bumpRevision();
-          router.back();
+          if (archiveDoneRef.current) return;
+          archiveDoneRef.current = true;
+          try {
+            setAccountArchived(db, editing.id, !editing.archived);
+            bumpRevision();
+            router.back();
+          } catch (err) {
+            archiveDoneRef.current = false;
+            throw err;
+          }
         },
       },
     ]);
   }
 
+  if (notFound) {
+    return (
+      <View style={styles.screen}>
+        <Stack.Screen options={{ title }} />
+        <Text style={styles.notFound}>账户不存在</Text>
+      </View>
+    );
+  }
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Stack.Screen options={{ title }} />
       <Text style={styles.label}>账户名称</Text>
-      <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="例如：招商银行储蓄卡" placeholderTextColor={colors.textSecondary} maxLength={20} />
+      <TextInput style={styles.input} value={name} onChangeText={onChangeName} placeholder="例如：招商银行储蓄卡" placeholderTextColor={colors.textSecondary} maxLength={20} />
 
       <Text style={styles.label}>账户类型</Text>
       <View style={styles.chipWrap}>
@@ -74,16 +115,23 @@ export default function AccountEditScreen() {
       </View>
 
       <Text style={styles.label}>初始余额（元，可为负数）</Text>
-      <TextInput style={styles.input} value={balanceText} onChangeText={setBalanceText} placeholder="0" placeholderTextColor={colors.textSecondary} keyboardType="numbers-and-punctuation" />
+      <TextInput style={styles.input} value={balanceText} onChangeText={onChangeBalance} placeholder="0" placeholderTextColor={colors.textSecondary} keyboardType="numbers-and-punctuation" />
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      <Pressable accessibilityLabel="保存账户" style={styles.saveBtn} onPress={onSave}>
+      <Pressable accessibilityRole="button" accessibilityLabel="保存账户" style={styles.saveBtn} onPress={onSave}>
         <Text style={styles.saveText}>保存</Text>
       </Pressable>
       {editing ? (
-        <Pressable accessibilityLabel="归档账户" style={styles.archiveBtn} onPress={onArchive}>
-          <Text style={styles.archiveText}>{editing.archived ? '恢复账户' : '归档账户'}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={editing.archived ? '恢复账户' : '归档账户'}
+          style={styles.archiveBtn}
+          onPress={onArchive}
+        >
+          <Text style={[styles.archiveText, editing.archived ? styles.restoreText : styles.archiveDangerText]}>
+            {editing.archived ? '恢复账户' : '归档账户'}
+          </Text>
         </Pressable>
       ) : null}
     </ScrollView>
@@ -93,6 +141,7 @@ export default function AccountEditScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.lg, gap: spacing.sm },
+  notFound: { padding: spacing.xl, fontSize: 14, color: colors.textSecondary, textAlign: 'center' },
   label: { fontSize: 13, color: colors.textSecondary, marginTop: spacing.md },
   input: { backgroundColor: colors.card, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: spacing.md, fontSize: 15, color: colors.text },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -104,5 +153,7 @@ const styles = StyleSheet.create({
   saveBtn: { marginTop: spacing.xl, paddingVertical: spacing.md, borderRadius: radius.full, backgroundColor: colors.primary, alignItems: 'center' },
   saveText: { fontSize: 16, fontWeight: '600', color: '#FFFFFF' },
   archiveBtn: { marginTop: spacing.md, paddingVertical: spacing.md, alignItems: 'center' },
-  archiveText: { fontSize: 14, color: colors.danger },
+  archiveText: { fontSize: 14 },
+  archiveDangerText: { color: colors.danger },
+  restoreText: { color: colors.primary },
 });
