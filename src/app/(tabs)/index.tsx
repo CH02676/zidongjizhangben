@@ -1,0 +1,138 @@
+import { useCallback, useMemo, useState } from 'react';
+import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AmountText } from '@/components/AmountText';
+import { EmptyState } from '@/components/EmptyState';
+import { TransactionRow } from '@/components/TransactionRow';
+import { useDb } from '@/db/DbProvider';
+import { getMonthSummary, listTransactionsByRange } from '@/db/repositories/transactions';
+import type { AppDb, TransactionListItem } from '@/db/types';
+import { groupTransactionsByDay, type DayGroup } from '@/features/transactions/groupByDay';
+import { formatDayTitle, formatMonthTitle, monthKeyOf, monthRange, shiftMonth, toLocalIso } from '@/lib/date';
+import { formatYuan } from '@/lib/money';
+import { useLedgerStore } from '@/stores/ledger';
+import { colors, radius, spacing } from '@/theme/tokens';
+
+type Section = DayGroup & { data: TransactionListItem[] };
+interface MonthView {
+  summary: { income: number; expense: number; balance: number };
+  sections: Section[];
+}
+
+const EMPTY_MONTH_VIEW: MonthView = {
+  summary: { income: 0, expense: 0, balance: 0 },
+  sections: [],
+};
+
+/**
+ * 读取某月账单视图。revision 是真实依赖：React Compiler 会按函数体实际读取的值推导缓存条件，
+ * 因此这里必须读取 revision（而非只在 useMemo 依赖数组里声明），否则写入后列表不会刷新。
+ */
+export function loadMonthView(db: AppDb, month: string, revision: number): MonthView {
+  if (revision < 0) return EMPTY_MONTH_VIEW;
+  const { startIso, endIso } = monthRange(month);
+  const items = listTransactionsByRange(db, startIso, endIso);
+  const groups = groupTransactionsByDay(items);
+  return {
+    summary: getMonthSummary(db, month),
+    sections: groups.map((g) => ({ ...g, data: g.items })),
+  };
+}
+
+export default function BillHomeScreen() {
+  const db = useDb();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const revision = useLedgerStore((s) => s.revision);
+  const bumpRevision = useLedgerStore((s) => s.bumpRevision);
+  const [month, setMonth] = useState(() => monthKeyOf(toLocalIso(new Date())));
+
+  useFocusEffect(
+    useCallback(() => {
+      bumpRevision();
+    }, [bumpRevision]),
+  );
+
+  const { summary, sections } = useMemo(() => loadMonthView(db, month, revision), [db, month, revision]);
+
+  return (
+    <View style={styles.screen}>
+      <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
+        <Text style={styles.pageTitle}>账单</Text>
+        <View style={styles.monthRow}>
+          <Pressable accessibilityRole="button" accessibilityLabel="上个月" hitSlop={12} onPress={() => setMonth((m) => shiftMonth(m, -1))}>
+            <Text style={styles.arrow}>‹</Text>
+          </Pressable>
+          <Text style={styles.monthText}>{formatMonthTitle(month)}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="下个月" hitSlop={12} onPress={() => setMonth((m) => shiftMonth(m, 1))}>
+            <Text style={styles.arrow}>›</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.summaryCard}>
+        <View style={styles.summaryItem}>
+          <Text style={styles.summaryLabel}>本月支出</Text>
+          <AmountText cents={summary.expense} style={styles.summaryExpense} />
+        </View>
+        <View style={styles.summaryItem}>
+          <Text style={styles.summaryLabel}>本月收入</Text>
+          <AmountText cents={summary.income} style={styles.summaryIncome} />
+        </View>
+        <View style={styles.summaryItem}>
+          <Text style={styles.summaryLabel}>结余</Text>
+          <AmountText cents={summary.balance} style={styles.summaryBalance} />
+        </View>
+      </View>
+
+      <SectionList<TransactionListItem, Section>
+        sections={sections}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={sections.length === 0 ? styles.emptyContainer : styles.listContent}
+        ListEmptyComponent={<EmptyState icon="📒" title="还没有账单" hint="点击右下角 + 记第一笔" />}
+        renderSectionHeader={({ section }) => (
+          <View style={styles.dayHeader}>
+            <Text style={styles.dayTitle}>{formatDayTitle(section.day)}</Text>
+            <View style={styles.dayTotals}>
+              {section.expense > 0 ? <Text style={[styles.dayTotal, styles.dayExpense]}>支 {formatYuan(section.expense)}</Text> : null}
+              {section.income > 0 ? <Text style={[styles.dayTotal, styles.dayIncome]}>收 {formatYuan(section.income)}</Text> : null}
+            </View>
+          </View>
+        )}
+        renderItem={({ item }) => (
+          <TransactionRow item={item} onPress={() => router.push({ pathname: '/entry', params: { id: item.id } })} />
+        )}
+      />
+
+      <Pressable accessibilityRole="button" accessibilityLabel="记一笔" style={styles.fab} onPress={() => router.push('/entry')}>
+        <Text style={styles.fabText}>+</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  header: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, backgroundColor: colors.bg },
+  pageTitle: { fontSize: 26, fontWeight: '700', color: colors.text },
+  monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: spacing.md, gap: spacing.xl },
+  arrow: { fontSize: 26, color: colors.text, lineHeight: 28 },
+  monthText: { fontSize: 17, fontWeight: '600', color: colors.text },
+  summaryCard: { flexDirection: 'row', backgroundColor: colors.card, marginHorizontal: spacing.lg, borderRadius: radius.lg, paddingVertical: spacing.lg, marginBottom: spacing.sm },
+  summaryItem: { flex: 1, alignItems: 'center', gap: spacing.xs },
+  summaryLabel: { fontSize: 12, color: colors.textSecondary },
+  summaryExpense: { fontSize: 17, fontWeight: '700', color: colors.expense },
+  summaryIncome: { fontSize: 17, fontWeight: '700', color: colors.income },
+  summaryBalance: { fontSize: 17, fontWeight: '700', color: colors.primary },
+  listContent: { paddingBottom: 96 },
+  emptyContainer: { flexGrow: 1, justifyContent: 'center' },
+  dayHeader: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xs, backgroundColor: colors.bg },
+  dayTitle: { fontSize: 13, color: colors.textSecondary },
+  dayTotals: { flexDirection: 'row', gap: spacing.sm },
+  dayTotal: { fontSize: 12, color: colors.textSecondary },
+  dayExpense: { color: colors.expense },
+  dayIncome: { color: colors.income },
+  fab: { position: 'absolute', right: spacing.xl, bottom: spacing.xl, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
+  fabText: { fontSize: 30, color: '#FFFFFF', lineHeight: 32 },
+});

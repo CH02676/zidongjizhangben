@@ -1,0 +1,21 @@
+import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
+import migrations from '../drizzle/migrations';
+import { createTestDb, tableNames } from './helpers/testDb';
+
+describe('数据库迁移', () => {
+  it('创建 M1 的全部表和索引', async () => {
+    const { sqlite } = await createTestDb();
+    const names = tableNames(sqlite);
+    expect(names).toEqual(expect.arrayContaining(['accounts', 'categories', 'transactions', 'settings', '__drizzle_migrations']));
+    const indexes = (sqlite.prepare("select name from sqlite_master where type = 'index'").all() as { name: string }[]).map((r) => r.name);
+    expect(indexes).toEqual(expect.arrayContaining([
+      'idx_categories_kind_parent', 'idx_transactions_occurred_at', 'idx_transactions_account_id',
+      'idx_transactions_category_id', 'uq_transactions_external_id',
+    ]));
+  });
+
+  it('重复执行迁移是幂等的', async () => {
+    const { db } = await createTestDb();
+    await expect(migrate(db, migrations)).resolves.toBeUndefined();
+  });
+});

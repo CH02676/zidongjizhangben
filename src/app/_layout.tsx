@@ -1,5 +1,23 @@
 import { Stack } from 'expo-router';
+import migrations from '../../drizzle/migrations';
+import { BootstrapGate } from '@/db/BootstrapGate';
+import { db } from '@/db/client';
+import { DbProvider } from '@/db/DbProvider';
+import { ensureSeeded } from '@/db/seed';
 
 export default function RootLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <BootstrapGate db={db} migrations={migrations} seed={ensureSeeded}>
+      <DbProvider db={db}>
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="entry" options={{ presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="accounts" options={{ presentation: 'modal', headerShown: true, title: '账户管理' }} />
+          <Stack.Screen name="account-edit" options={{ presentation: 'modal', headerShown: true, title: '编辑账户' }} />
+          <Stack.Screen name="categories" options={{ presentation: 'modal', headerShown: true, title: '分类管理' }} />
+          <Stack.Screen name="category-edit" options={{ presentation: 'modal', headerShown: true, title: '编辑分类' }} />
+        </Stack>
+      </DbProvider>
+    </BootstrapGate>
+  );
 }
