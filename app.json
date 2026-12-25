@@ -39,7 +39,8 @@
         }
       ],
       "./plugins/with-android-build-config.js",
-      "./plugins/with-android-release-manifest.js"
+      "./plugins/with-android-release-manifest.js",
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,
