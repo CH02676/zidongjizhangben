@@ -1,4 +1,5 @@
 import type { ParsedCandidate, ParserInput } from '../types';
+import { toLocalIso } from '../../../lib/date';
 import {
   buildCandidate, classifyDirection, cleanMerchant, extractAmountToCents, extractByPatterns,
   extractExternalId, normalizeText,
@@ -98,6 +99,39 @@ function extractLongNumericId(lines: string[]): string | null {
   return null;
 }
 
+const CN_TIME_RE = /(\d{4})年(\d{1,2})月(\d{1,2})日\s*(\d{1,2})[:：](\d{2})(?::(\d{2}))?/;
+const STD_TIME_RE = /(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/;
+const PAYMENT_TIME_LABELS = ['支付时间', '交易时间'];
+
+function normalizeOcrTimeText(value: string): string | null {
+  const match = CN_TIME_RE.exec(value) ?? STD_TIME_RE.exec(value);
+  if (!match) return null;
+  const [, year, month, day, hour, minute, second = '00'] = match;
+  const iso = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}T${hour.padStart(2, '0')}:${minute}:${second}`;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return toLocalIso(date) === iso ? iso : null;
+}
+
+/** 从微信交易详情/账单详情 OCR 行里提取「支付时间」；无该标签时返回 null。 */
+export function extractWechatPaymentTime(lines: string[]): string | null {
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const label = PAYMENT_TIME_LABELS.find((item) => line.includes(item));
+    if (!label) continue;
+    const sameLine = normalizeOcrTimeText(line.slice(line.indexOf(label) + label.length));
+    if (sameLine) return sameLine;
+    for (let offset = 1; offset <= 2; offset += 1) {
+      const next = lines[index + offset];
+      if (!next) break;
+      if (PAYMENT_TIME_LABELS.some((item) => next.includes(item))) break;
+      const parsed = normalizeOcrTimeText(next);
+      if (parsed) return parsed;
+    }
+  }
+  return null;
+}
+
 /** 解析微信支付成功页 / 交易详情页的截屏 OCR 多行文本（不依赖通知内容）。 */
 export function parseWechatOcrEvent(input: ParserInput): ParsedCandidate | null {
   const text = normalizeText(input.text);
@@ -113,5 +147,8 @@ export function parseWechatOcrEvent(input: ParserInput): ParsedCandidate | null 
   if (direction === 'unknown' || direction === 'pending') return null;
   const merchant = extractByPatterns(text, OCR_MERCHANT_PATTERNS) ?? extractOcrMerchant(lines, amount);
   const externalId = extractExternalId(text) ?? extractLongNumericId(lines);
-  return buildCandidate({ direction, amount, merchant, externalId, text });
+  const candidate = buildCandidate({ direction, amount, merchant, externalId, text });
+  if (!candidate) return null;
+  const occurredAt = extractWechatPaymentTime(lines);
+  return occurredAt ? { ...candidate, occurredAt } : candidate;
 }

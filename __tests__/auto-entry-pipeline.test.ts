@@ -222,6 +222,55 @@ describe('自动记账流水线', () => {
     });
   });
 
+  it('微信 OCR 账单详情使用支付时间入待确认；同一账单再次打开不重复', async () => {
+    const { db } = await setup();
+    const text = [
+      '交易详情', '美团', '-59.90', '当前状态', '支付成功',
+      '支付时间', '2026年12月26日 14:20:00', '交易单号', '450000238202612265890895525',
+    ].join('\n');
+    const first = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '', text,
+      postedAt: '2026-12-26T15:07:00',
+    });
+    expect(first).toMatchObject({ kind: 'pending', type: 'expense', amount: 5990 });
+    expect(listPendingEntries(db, 'pending')[0]).toMatchObject({
+      source: 'wechat', channel: 'accessibility', amount: 5990, merchant: '美团',
+      occurredAt: '2026-12-26T14:20:00', externalId: '450000238202612265890895525',
+    });
+    expect(processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '', text,
+      postedAt: '2026-12-26T15:08:00',
+    })).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    expect(listPendingEntries(db, 'pending')).toHaveLength(1);
+  });
+
+  it('微信 OCR 旧账单：超过 7 天忽略；已落账同金额同时间流水不重复生成', async () => {
+    const { db, wechat, other } = await setup();
+    const oldText = [
+      '交易详情', '美团', '-11.00', '当前状态', '支付成功',
+      '支付时间', '2026年12月10日 08:00:00',
+    ].join('\n');
+    expect(processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '', text: oldText,
+      postedAt: '2026-12-26T15:07:00',
+    })).toEqual({ kind: 'ignored', reason: 'stale' });
+
+    createTransaction(db, {
+      type: 'expense', amount: 5990, categoryId: other.id, accountId: wechat.id, toAccountId: null,
+      occurredAt: '2026-12-26T14:20:05', note: null, merchant: '美团', source: 'wechat',
+    });
+    const billText = [
+      '交易详情', '美团', '-59.90', '当前状态', '支付成功',
+      '支付时间', '2026年12月26日 14:20:00',
+    ].join('\n');
+    expect(processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '', text: billText,
+      postedAt: '2026-12-26T15:07:00',
+    })).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    expect(listPendingEntries(db, 'pending')).toHaveLength(0);
+    expect(listTransactionsByRange(db, '2026-12-26T00:00:00', '2026-12-27T00:00:00')).toHaveLength(1);
+  });
+
   it('退款通知即使命中已有规则也强制进入待确认，不自动落账', async () => {
     const { db, refundCat, debit } = await setup();
     const rule = upsertAutoImportRule(db, {

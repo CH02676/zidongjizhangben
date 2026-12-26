@@ -13,6 +13,8 @@ export interface ParsedCandidate {
   merchant: string | null;
   externalId: string | null;
   categoryHint: string | null;
+  /** 从界面文本中解析出的实际发生时间（如微信账单详情「支付时间」）；缺省用事件到达时间。 */
+  occurredAt?: string | null;
 }
 
 export interface AutoEntryEvent {
@@ -25,7 +27,7 @@ export interface AutoEntryEvent {
 }
 
 export type PipelineOutcome =
-  | { kind: 'ignored'; reason: 'filtered' | 'unparsed' | 'duplicate' | 'rule' }
+  | { kind: 'ignored'; reason: 'filtered' | 'unparsed' | 'duplicate' | 'rule' | 'stale' }
   | { kind: 'pending'; pendingId: string; amount: number; type: PendingEntryType }
   | { kind: 'recorded'; transactionId: string; amount: number; type: PendingEntryType }
   | { kind: 'failed'; error: string };

@@ -31,6 +31,18 @@ interface RuleEntry {
   categoryHint: string | null;
 }
 
+/** 账单详情 OCR 可回溯的最大时长；更早的历史账单打开时不生成待确认。 */
+const STALE_BILL_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const FUTURE_BILL_MAX_SKEW_MS = 5 * 60 * 1000;
+const PARSED_TIME_TX_DEDUPE_WINDOW_MS = 180_000;
+
+function merchantsCompatible(a: string | null, b: string | null): boolean {
+  const na = a?.trim().toLowerCase() || null;
+  const nb = b?.trim().toLowerCase() || null;
+  if (!na || !nb) return true;
+  return na === nb;
+}
+
 function toPendingTarget(entry: PendingEntry): DedupeTarget {
   return {
     id: entry.id, source: entry.source, type: entry.type, amount: entry.amount,
@@ -104,7 +116,16 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
     if (wechatNotification && getSetting(db, WECHAT_NOTICE_HIDDEN_SETTING) === '1') {
       setSetting(db, WECHAT_NOTICE_HIDDEN_SETTING, '0');
     }
-    const occurredAt = event.postedAt;
+    const nowMs = new Date(event.postedAt).getTime();
+    if (candidate.occurredAt) {
+      const parsedMs = new Date(candidate.occurredAt).getTime();
+      if (Number.isNaN(parsedMs)) return { kind: 'ignored', reason: 'stale' };
+      const ageMs = nowMs - parsedMs;
+      if (ageMs > STALE_BILL_MAX_AGE_MS || ageMs < -FUTURE_BILL_MAX_SKEW_MS) {
+        return { kind: 'ignored', reason: 'stale' };
+      }
+    }
+    const occurredAt = candidate.occurredAt ?? event.postedAt;
     const dedupeCandidate: DedupeCandidate = {
       source, type: toDedupeType(candidate.type), amount: candidate.amount,
       merchant: candidate.merchant, externalId: candidate.externalId, occurredAt, channel: event.channel,
@@ -112,6 +133,20 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
 
     if (candidate.externalId && getTransactionByExternalId(db, candidate.externalId)) {
       return { kind: 'ignored', reason: 'duplicate' };
+    }
+    // 界面 OCR 带明确支付时间时，补查同来源、同金额、同方向、商户兼容且时间接近的已落账流水，
+    // 避免打开历史账单详情页重复生成待确认（旧流水可能没有交易单号）。
+    if (candidate.occurredAt) {
+      const windowSeconds = PARSED_TIME_TX_DEDUPE_WINDOW_MS / 1000;
+      const entryTypeForDup: PendingEntryType = candidate.type === 'refund' ? 'income' : candidate.type;
+      const existing = listTransactionsByRange(
+        db,
+        shiftSeconds(candidate.occurredAt, -windowSeconds),
+        shiftSeconds(candidate.occurredAt, windowSeconds + 1),
+      ).find((tx) => tx.source === source && tx.type === entryTypeForDup
+        && tx.amount === candidate.amount
+        && merchantsCompatible(tx.merchant, candidate.merchant));
+      if (existing) return { kind: 'ignored', reason: 'duplicate' };
     }
 
     const pendingEntries = listPendingEntries(db, 'pending');

@@ -29,7 +29,8 @@ describe('微信界面 / OCR 多行文本解析', () => {
       '交易服务', '对订单有疑惑', '发起群收款',
     ];
     expect(parseWechatOcr(meituan)).toEqual({
-      type: 'expense', amount: 1100, merchant: '美团', externalId: '450000238202612255890895525', categoryHint: null,
+      type: 'expense', amount: 1100, merchant: '美团', externalId: '450000238202612255890895525',
+      categoryHint: null, occurredAt: '2026-12-25T18:26:06',
     });
 
     const didi = [
@@ -56,6 +57,7 @@ describe('微信界面 / OCR 多行文本解析', () => {
     ];
     expect(parseWechatOcr(lines)).toMatchObject({
       type: 'expense', amount: 1, merchant: '扫二维码付款-给曹红', externalId: '10001073012026122600160426673187',
+      occurredAt: '2026-12-26T13:49:20',
     });
     const noStatus = lines.filter((line) => line !== '当前状态');
     expect(parseWechatOcr(noStatus)).toMatchObject({ amount: 1 });
@@ -75,6 +77,16 @@ describe('微信界面 / OCR 多行文本解析', () => {
     expect(parseWechatOcr(['支付失败', '¥0.01'])).toBeNull();
     expect(parseWechatOcr(['待支付', '¥0.01'])).toBeNull();
     expect(parseWechatOcr(['支付成功', '¥28.50', '¥30.00'])).toBeNull();
+  });
+
+  it('解析支付时间：支持同行/换行与中英文格式，未展示时间时缺省', () => {
+    expect(parseWechatOcr(['支付成功', '¥0.01', '支付时间 2026-12-26 13:49:20'])).toMatchObject({
+      occurredAt: '2026-12-26T13:49:20',
+    });
+    expect(parseWechatOcr(['支付成功', '¥0.01', '支付时间', '2026年12月26日 13:49'])).toMatchObject({
+      occurredAt: '2026-12-26T13:49:00',
+    });
+    expect(parseWechatOcr(['支付成功', '¥0.01', '收款方', '美团'])).not.toHaveProperty('occurredAt');
   });
 
   it('聊天页/聊天截图（输入栏、文件传输助手、记账本界面）不误识别', () => {
