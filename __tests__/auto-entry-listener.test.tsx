@@ -108,7 +108,7 @@ describe('AutoEntryListener', () => {
     expect(screen.queryByText(/已捕获/)).toBeNull();
   });
 
-  it('退款冲正提示「已记录退回」', async () => {
+  it('退款通知按普通收入提示待确认，不改动原支出流水', async () => {
     const { db, wechat, other } = await setup();
     createTransaction(db, {
       type: 'expense', amount: 1200, categoryId: other.id, accountId: wechat.id, toAccountId: null,
@@ -116,7 +116,8 @@ describe('AutoEntryListener', () => {
     });
     await render(<DbProvider db={db}><AutoEntryListener /></DbProvider>);
     await emit(nativeEvent({ text: '已退款¥12.00' }));
-    expect(screen.getByText('已记录退回 ¥12.00')).toBeTruthy();
+    expect(screen.getByText('已捕获 ¥12.00，请确认')).toBeTruthy();
+    expect(listPendingEntries(db, 'pending')[0]).toMatchObject({ type: 'income', categoryHint: '退款' });
   });
 
   it('卸载时取消订阅', async () => {

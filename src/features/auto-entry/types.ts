@@ -30,5 +30,4 @@ export type PipelineOutcome =
   | { kind: 'ignored'; reason: 'filtered' | 'unparsed' | 'duplicate' | 'rule' }
   | { kind: 'pending'; pendingId: string; amount: number; type: PendingEntryType }
   | { kind: 'recorded'; transactionId: string; amount: number; type: PendingEntryType }
-  | { kind: 'refunded'; transactionId: string; originalId: string; amount: number }
   | { kind: 'failed'; error: string };

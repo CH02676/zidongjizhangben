@@ -15,7 +15,6 @@ const TOAST_DURATION_MS = 2500;
 export function outcomeToastText(outcome: PipelineOutcome): string | null {
   if (outcome.kind === 'recorded') return `已自动记账 ${formatYuan(outcome.amount)}`;
   if (outcome.kind === 'pending') return `已捕获 ${formatYuan(outcome.amount)}，请确认`;
-  if (outcome.kind === 'refunded') return `已记录退回 ${formatYuan(outcome.amount)}`;
   return null;
 }
 
