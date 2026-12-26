@@ -8,8 +8,7 @@ import type { AppDb } from '@/db/types';
 import {
   openAccessibilitySettings, openAutoStartSettings, openBatteryOptimizationSettings,
   openNotificationListenerSettings, readAccessibilityEnabled, readAccessibilityConnected,
-  readAutoEntryStatus, readIgnoringBatteryOptimizations, readKeepAliveRunning,
-  readSmsPermission, requestSmsPermission, type AutoEntryStatus,
+  readAutoEntryStatus, readIgnoringBatteryOptimizations, readKeepAliveRunning, type AutoEntryStatus,
 } from '@/lib/auto-entry';
 import { errorMessage } from '@/lib/errors';
 import { useTapGuard } from '@/lib/useTapGuard';
@@ -19,17 +18,15 @@ import { colors, radius, spacing } from '@/theme/tokens';
 export interface AutoEntryView {
   enabled: boolean;
   accessibilityChannel: boolean;
-  smsChannel: boolean;
   pendingCount: number;
 }
 
 /** 自动记账视图读取。revision 必须被函数体真实读取，供 React Compiler 推导缓存依赖。 */
 export function loadAutoEntryView(db: AppDb, revision: number): AutoEntryView {
-  if (revision < 0) return { enabled: true, accessibilityChannel: true, smsChannel: true, pendingCount: 0 };
+  if (revision < 0) return { enabled: true, accessibilityChannel: true, pendingCount: 0 };
   return {
     enabled: getSetting(db, 'auto_entry_channel_notification') !== '0',
     accessibilityChannel: getSetting(db, 'auto_entry_channel_accessibility') !== '0',
-    smsChannel: getSetting(db, 'auto_entry_channel_sms') !== '0',
     pendingCount: countPendingEntries(db),
   };
 }
@@ -43,7 +40,6 @@ export default function AutoEntryScreen() {
   const [status, setStatus] = useState<AutoEntryStatus>(() => readAutoEntryStatus());
   const [accessibilityEnabled, setAccessibilityEnabled] = useState(() => readAccessibilityEnabled());
   const [accessibilityConnected, setAccessibilityConnected] = useState(() => readAccessibilityConnected());
-  const [smsGranted, setSmsGranted] = useState(() => readSmsPermission());
   const [keepAliveRunning, setKeepAliveRunning] = useState(() => readKeepAliveRunning());
   const [batteryIgnored, setBatteryIgnored] = useState(() => readIgnoringBatteryOptimizations());
   const [settingError, setSettingError] = useState('');
@@ -52,7 +48,6 @@ export default function AutoEntryScreen() {
     setStatus(readAutoEntryStatus());
     setAccessibilityEnabled(readAccessibilityEnabled());
     setAccessibilityConnected(readAccessibilityConnected());
-    setSmsGranted(readSmsPermission());
     setKeepAliveRunning(readKeepAliveRunning());
     setBatteryIgnored(readIgnoringBatteryOptimizations());
   }, []);
@@ -98,12 +93,6 @@ export default function AutoEntryScreen() {
     if (!opened) {
       Promise.resolve(Linking.openSettings()).catch(() => {});
     }
-  };
-
-  const onRequestSms = () => {
-    requestSmsPermission()
-      .then((ok) => { setSmsGranted(ok); })
-      .catch(() => {});
   };
 
   const onOpenBattery = () => {
@@ -162,26 +151,6 @@ export default function AutoEntryScreen() {
           <Switch accessibilityLabel="无障碍读取开关" value={view.accessibilityChannel} onValueChange={(v) => setChannel('auto_entry_channel_accessibility', v)} />
         </View>
         <Text style={styles.hint}>通知内容被隐藏或未弹出时，读取微信/支付宝支付与退款页面文本兜底；只在本机内存解析，不保存原文。</Text>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>银行短信</Text>
-        <View style={styles.row}>
-          <Text style={styles.label}>短信权限</Text>
-          <Text style={[styles.value, smsGranted ? styles.valueOk : styles.valueOff]}>
-            {smsGranted ? '短信已授权' : '短信未授权'}
-          </Text>
-        </View>
-        {!smsGranted ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="授权短信权限" style={styles.primaryBtn} onPress={onRequestSms}>
-            <Text style={styles.primaryText}>授权读取银行短信</Text>
-          </Pressable>
-        ) : null}
-        <View style={styles.row}>
-          <Text style={styles.label}>短信捕获</Text>
-          <Switch accessibilityLabel="短信捕获开关" value={view.smsChannel} onValueChange={(v) => setChannel('auto_entry_channel_sms', v)} />
-        </View>
-        <Text style={styles.hint}>只解析银行号段与银行签名短信；验证码、营销类短信直接忽略，不保存短信原文。</Text>
       </View>
 
       <View style={styles.card}>

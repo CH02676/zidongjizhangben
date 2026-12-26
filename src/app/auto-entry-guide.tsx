@@ -7,8 +7,7 @@ import type { AppDb } from '@/db/types';
 import {
   openAccessibilitySettings, openAutoStartSettings, openBatteryOptimizationSettings,
   openNotificationListenerSettings, readAccessibilityConnected, readAccessibilityEnabled,
-  readAutoEntryStatus, readIgnoringBatteryOptimizations, readKeepAliveRunning,
-  readSmsPermission, requestSmsPermission, type AutoEntryStatus,
+  readAutoEntryStatus, readIgnoringBatteryOptimizations, readKeepAliveRunning, type AutoEntryStatus,
 } from '@/lib/auto-entry';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
@@ -34,7 +33,6 @@ export default function AutoEntryGuideScreen() {
   const [status, setStatus] = useState<AutoEntryStatus>(() => readAutoEntryStatus());
   const [accessibilityEnabled, setAccessibilityEnabled] = useState(() => readAccessibilityEnabled());
   const [accessibilityConnected, setAccessibilityConnected] = useState(() => readAccessibilityConnected());
-  const [smsGranted, setSmsGranted] = useState(() => readSmsPermission());
   const [keepAliveRunning, setKeepAliveRunning] = useState(() => readKeepAliveRunning());
   const [batteryIgnored, setBatteryIgnored] = useState(() => readIgnoringBatteryOptimizations());
 
@@ -42,7 +40,6 @@ export default function AutoEntryGuideScreen() {
     setStatus(readAutoEntryStatus());
     setAccessibilityEnabled(readAccessibilityEnabled());
     setAccessibilityConnected(readAccessibilityConnected());
-    setSmsGranted(readSmsPermission());
     setKeepAliveRunning(readKeepAliveRunning());
     setBatteryIgnored(readIgnoringBatteryOptimizations());
   }, []);
@@ -68,12 +65,6 @@ export default function AutoEntryGuideScreen() {
   const openAccessibility = () => {
     const opened = openAccessibilitySettings();
     if (!opened) Promise.resolve(Linking.openSettings()).catch(() => {});
-  };
-
-  const requestSms = () => {
-    requestSmsPermission()
-      .then((ok) => { setSmsGranted(ok); })
-      .catch(() => {});
   };
 
   const openBattery = () => {
@@ -124,21 +115,6 @@ export default function AutoEntryGuideScreen() {
       <View style={styles.card}>
         <View style={styles.titleRow}>
           <Text style={styles.stepNo}>3</Text>
-          <Text style={styles.cardTitle}>银行短信</Text>
-          <Text style={[styles.badge, { color: statusColor(smsGranted) }]}>{smsGranted ? '已授权' : '未授权'}</Text>
-        </View>
-        <Text style={styles.desc}>读取银行扣款/入账短信作为备用通道；验证码、营销类短信会被直接忽略。</Text>
-        <Text style={styles.privacy}>隐私承诺：只转发并解析银行号段/银行签名短信，不保存短信原文。</Text>
-        {!smsGranted ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="引导授权短信" style={styles.primaryBtn} onPress={requestSms}>
-            <Text style={styles.primaryText}>授权读取银行短信</Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      <View style={styles.card}>
-        <View style={styles.titleRow}>
-          <Text style={styles.stepNo}>4</Text>
           <Text style={styles.cardTitle}>后台保活</Text>
           <Text style={[styles.badge, { color: statusColor(keepAliveOk) }]}>{keepAliveOk ? '已开启' : '待设置'}</Text>
         </View>
@@ -163,7 +139,7 @@ export default function AutoEntryGuideScreen() {
 
       <View style={styles.card}>
         <View style={styles.titleRow}>
-          <Text style={styles.stepNo}>5</Text>
+          <Text style={styles.stepNo}>4</Text>
           <Text style={styles.cardTitle}>测试验证</Text>
           <Text style={[styles.badge, { color: statusColor(view.pendingCount > 0) }]}>{`待确认 ${view.pendingCount} 条`}</Text>
         </View>

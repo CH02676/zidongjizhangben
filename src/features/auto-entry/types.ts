@@ -5,7 +5,6 @@ export type ParsedEntryType = PendingEntryType | 'refund';
 export interface ParserInput {
   title: string;
   text: string;
-  sender?: string | null;
 }
 
 export interface ParsedCandidate {
@@ -17,11 +16,10 @@ export interface ParsedCandidate {
 }
 
 export interface AutoEntryEvent {
-  channel: 'notification' | 'accessibility' | 'sms';
+  channel: 'notification' | 'accessibility';
   packageName: string | null;
   title: string;
   text: string;
-  sender?: string | null;
   postedAt: string;
   eventId?: string | null;
 }

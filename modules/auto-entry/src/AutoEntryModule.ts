@@ -1,11 +1,10 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
 export type NativeAutoEntryEvent = {
-  channel?: 'notification' | 'accessibility' | 'sms';
+  channel?: 'notification' | 'accessibility';
   packageName: string | null;
   title: string;
   text: string;
-  sender?: string | null;
   postedAt: number;
   key: string | null;
 };
@@ -21,7 +20,6 @@ declare class AutoEntryModule extends NativeModule<AutoEntryModuleEvents> {
   isAccessibilityEnabled(): boolean;
   isAccessibilityConnected(): boolean;
   openAccessibilitySettings(): boolean;
-  hasSmsPermission(): boolean;
   startKeepAlive(): boolean;
   isKeepAliveRunning(): boolean;
   isIgnoringBatteryOptimizations(): boolean;
@@ -53,10 +51,6 @@ export function isAccessibilityConnected(): boolean {
 
 export function openAccessibilitySettings(): boolean {
   return AutoEntry.openAccessibilitySettings();
-}
-
-export function hasSmsPermission(): boolean {
-  return AutoEntry.hasSmsPermission();
 }
 
 export function startKeepAlive(): boolean {

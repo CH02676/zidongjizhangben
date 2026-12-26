@@ -17,7 +17,6 @@ interface AutoEntryNativeModule {
   isAccessibilityEnabled?: () => boolean;
   isAccessibilityConnected?: () => boolean;
   openAccessibilitySettings?: () => boolean;
-  hasSmsPermission?: () => boolean;
   startKeepAlive?: () => boolean;
   isKeepAliveRunning?: () => boolean;
   isIgnoringBatteryOptimizations?: () => boolean;
@@ -105,36 +104,6 @@ export function openAccessibilitySettings(): boolean {
   if (!mod?.openAccessibilitySettings) return false;
   try {
     return Boolean(mod.openAccessibilitySettings());
-  } catch {
-    return false;
-  }
-}
-
-/** 是否已授予读取银行短信权限；原生不可用时返回 false。 */
-export function readSmsPermission(): boolean {
-  const mod = loadNativeModule();
-  if (!mod?.hasSmsPermission) return false;
-  try {
-    return Boolean(mod.hasSmsPermission());
-  } catch {
-    return false;
-  }
-}
-
-/** 请求读取短信运行时权限（仅用于识别银行扣款/入账短信）。 */
-export async function requestSmsPermission(): Promise<boolean> {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { PermissionsAndroid } = require('react-native') as typeof import('react-native');
-    const permission = PermissionsAndroid.PERMISSIONS.RECEIVE_SMS;
-    if (await PermissionsAndroid.check(permission)) return true;
-    const result = await PermissionsAndroid.request(permission, {
-      title: '短信权限',
-      message: '仅用于识别银行扣款与入账短信，验证码与营销短信会被忽略',
-      buttonPositive: '允许',
-      buttonNegative: '取消',
-    });
-    return result === PermissionsAndroid.RESULTS.GRANTED;
   } catch {
     return false;
   }

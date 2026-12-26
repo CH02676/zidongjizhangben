@@ -24,8 +24,6 @@ jest.mock('../src/lib/auto-entry', () => ({
   readAccessibilityEnabled: jest.fn(),
   readAccessibilityConnected: jest.fn(),
   openAccessibilitySettings: jest.fn(),
-  readSmsPermission: jest.fn(),
-  requestSmsPermission: jest.fn(),
   readKeepAliveRunning: jest.fn(),
   readIgnoringBatteryOptimizations: jest.fn(),
   openBatteryOptimizationSettings: jest.fn(),
@@ -37,8 +35,6 @@ const mockOpen = autoEntryLib.openNotificationListenerSettings as jest.Mock;
 const mockReadAccessibility = autoEntryLib.readAccessibilityEnabled as jest.Mock;
 const mockReadAccessibilityConnected = autoEntryLib.readAccessibilityConnected as jest.Mock;
 const mockOpenAccessibility = autoEntryLib.openAccessibilitySettings as jest.Mock;
-const mockReadSms = autoEntryLib.readSmsPermission as jest.Mock;
-const mockRequestSms = autoEntryLib.requestSmsPermission as jest.Mock;
 const mockReadKeepAlive = autoEntryLib.readKeepAliveRunning as jest.Mock;
 const mockReadBatteryIgnored = autoEntryLib.readIgnoringBatteryOptimizations as jest.Mock;
 const mockOpenBattery = autoEntryLib.openBatteryOptimizationSettings as jest.Mock;
@@ -53,23 +49,19 @@ describe('自动记账页', () => {
     mockReadAccessibility.mockReset().mockReturnValue(true);
     mockReadAccessibilityConnected.mockReset().mockReturnValue(true);
     mockOpenAccessibility.mockReset().mockReturnValue(true);
-    mockReadSms.mockReset().mockReturnValue(true);
-    mockRequestSms.mockReset().mockResolvedValue(true);
     mockReadKeepAlive.mockReset().mockReturnValue(true);
     mockReadBatteryIgnored.mockReset().mockReturnValue(true);
     mockOpenBattery.mockReset().mockReturnValue(true);
     mockOpenAutoStart.mockReset().mockReturnValue(true);
   });
 
-  it('短信未授权时可点击授权，保活与电池优化状态展示并可跳转设置', async () => {
+  it('不再展示银行短信卡片，保活与电池优化状态展示并可跳转设置', async () => {
     const { db } = await createTestDb();
-    mockReadSms.mockReturnValue(false);
     mockReadBatteryIgnored.mockReturnValue(false);
     await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
-    expect(screen.getByText('短信未授权')).toBeTruthy();
+    expect(screen.queryByText('银行短信')).toBeNull();
+    expect(screen.queryByLabelText('短信捕获开关')).toBeNull();
     expect(screen.getByText('未忽略电池优化')).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('授权短信权限'));
-    expect(mockRequestSms).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByLabelText('去设置电池优化'));
     expect(mockOpenBattery).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByLabelText('去设置自启动'));

@@ -6,7 +6,6 @@ type MockState = {
   accessibility?: () => boolean;
   accessibilityConnected?: () => boolean;
   openAccessibility?: () => boolean;
-  sms?: () => boolean;
   keepAlive?: () => boolean;
   keepAliveRunning?: () => boolean;
   batteryIgnored?: () => boolean;
@@ -26,7 +25,6 @@ jest.mock('../modules/auto-entry', () => {
     isAccessibilityEnabled: () => (mockState.accessibility ?? (() => true))(),
     isAccessibilityConnected: () => (mockState.accessibilityConnected ?? (() => true))(),
     openAccessibilitySettings: () => (mockState.openAccessibility ?? (() => true))(),
-    hasSmsPermission: () => (mockState.sms ?? (() => true))(),
     startKeepAlive: () => (mockState.keepAlive ?? (() => true))(),
     isKeepAliveRunning: () => (mockState.keepAliveRunning ?? (() => true))(),
     isIgnoringBatteryOptimizations: () => (mockState.batteryIgnored ?? (() => true))(),
@@ -41,7 +39,7 @@ import {
   drainAutoEntryEvents, openAccessibilitySettings, openAutoStartSettings,
   openBatteryOptimizationSettings, openNotificationListenerSettings,
   readAccessibilityConnected, readAccessibilityEnabled, readAutoEntryStatus,
-  readIgnoringBatteryOptimizations, readKeepAliveRunning, readSmsPermission,
+  readIgnoringBatteryOptimizations, readKeepAliveRunning,
   startKeepAlive, subscribeAutoEntryEvents, type NativeAutoEntryEvent,
 } from '../src/lib/auto-entry';
 
@@ -59,7 +57,6 @@ describe('auto-entry 原生桥', () => {
     delete mockState.accessibility;
     delete mockState.accessibilityConnected;
     delete mockState.openAccessibility;
-    delete mockState.sms;
     delete mockState.keepAlive;
     delete mockState.keepAliveRunning;
     delete mockState.batteryIgnored;
@@ -96,14 +93,6 @@ describe('auto-entry 原生桥', () => {
     expect(readAccessibilityEnabled()).toBe(false);
     expect(readAccessibilityConnected()).toBe(false);
     expect(openAccessibilitySettings()).toBe(false);
-  });
-
-  it('readSmsPermission 透传并安全降级', () => {
-    expect(readSmsPermission()).toBe(true);
-    mockState.sms = () => false;
-    expect(readSmsPermission()).toBe(false);
-    mockState.sms = () => { throw new Error('boom'); };
-    expect(readSmsPermission()).toBe(false);
   });
 
   it('drainAutoEntryEvents 返回事件数组，异常、非数组或缺失返回空数组', () => {

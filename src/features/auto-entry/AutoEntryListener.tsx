@@ -14,11 +14,10 @@ import type { AutoEntryEvent, PipelineOutcome } from './types';
 
 const TOAST_DURATION_MS = 2500;
 
-const CHANNEL_SETTING_KEYS: Record<string, string> = {
+const CHANNEL_SETTING_KEYS = {
   notification: 'auto_entry_channel_notification',
   accessibility: 'auto_entry_channel_accessibility',
-  sms: 'auto_entry_channel_sms',
-};
+} as const;
 
 export function outcomeToastText(outcome: PipelineOutcome): string | null {
   if (outcome.kind === 'recorded') return `已自动记账 ${formatYuan(outcome.amount)}`;
@@ -44,8 +43,8 @@ export function AutoEntryListener() {
   }, []);
 
   const handleEvent = useCallback((native: NativeAutoEntryEvent) => {
-    const channel = native.channel ?? 'notification';
-    const settingKey = CHANNEL_SETTING_KEYS[channel] ?? 'auto_entry_channel_notification';
+    const channel = native.channel === 'accessibility' ? 'accessibility' : 'notification';
+    const settingKey = CHANNEL_SETTING_KEYS[channel];
     let enabled = false;
     try {
       enabled = getSetting(db, settingKey) !== '0';

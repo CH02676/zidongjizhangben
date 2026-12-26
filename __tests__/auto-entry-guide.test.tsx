@@ -22,8 +22,6 @@ jest.mock('../src/lib/auto-entry', () => ({
   readAccessibilityEnabled: jest.fn(),
   readAccessibilityConnected: jest.fn(),
   openAccessibilitySettings: jest.fn(),
-  readSmsPermission: jest.fn(),
-  requestSmsPermission: jest.fn(),
   readKeepAliveRunning: jest.fn(),
   readIgnoringBatteryOptimizations: jest.fn(),
   openBatteryOptimizationSettings: jest.fn(),
@@ -35,8 +33,6 @@ const mockOpenNotification = autoEntryLib.openNotificationListenerSettings as je
 const mockReadAccessibility = autoEntryLib.readAccessibilityEnabled as jest.Mock;
 const mockReadAccessibilityConnected = autoEntryLib.readAccessibilityConnected as jest.Mock;
 const mockOpenAccessibility = autoEntryLib.openAccessibilitySettings as jest.Mock;
-const mockReadSms = autoEntryLib.readSmsPermission as jest.Mock;
-const mockRequestSms = autoEntryLib.requestSmsPermission as jest.Mock;
 const mockReadKeepAlive = autoEntryLib.readKeepAliveRunning as jest.Mock;
 const mockReadBatteryIgnored = autoEntryLib.readIgnoringBatteryOptimizations as jest.Mock;
 const mockOpenBattery = autoEntryLib.openBatteryOptimizationSettings as jest.Mock;
@@ -51,8 +47,6 @@ describe('权限引导页', () => {
     mockReadAccessibility.mockReset().mockReturnValue(true);
     mockReadAccessibilityConnected.mockReset().mockReturnValue(true);
     mockOpenAccessibility.mockReset().mockReturnValue(true);
-    mockReadSms.mockReset().mockReturnValue(true);
-    mockRequestSms.mockReset().mockResolvedValue(true);
     mockReadKeepAlive.mockReset().mockReturnValue(true);
     mockReadBatteryIgnored.mockReset().mockReturnValue(true);
     mockOpenBattery.mockReset().mockReturnValue(true);
@@ -67,7 +61,7 @@ describe('权限引导页', () => {
     });
     await render(<DbProvider db={db}><AutoEntryGuideScreen /></DbProvider>);
     expect(screen.getAllByText('已开启').length).toBeGreaterThanOrEqual(3);
-    expect(screen.getByText('已授权')).toBeTruthy();
+    expect(screen.queryByText('银行短信')).toBeNull();
     expect(screen.getByText('待确认 1 条')).toBeTruthy();
     expect(screen.queryByLabelText('引导去开启通知')).toBeNull();
   });
@@ -76,7 +70,6 @@ describe('权限引导页', () => {
     const { db } = await createTestDb();
     mockReadStatus.mockReturnValue({ loaded: true, supported: true, enabled: false });
     mockReadAccessibility.mockReturnValue(false);
-    mockReadSms.mockReturnValue(false);
     mockReadBatteryIgnored.mockReturnValue(false);
     const openSpy = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined as never);
     await render(<DbProvider db={db}><AutoEntryGuideScreen /></DbProvider>);
@@ -84,8 +77,6 @@ describe('权限引导页', () => {
     expect(mockOpenNotification).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByLabelText('引导去开启无障碍'));
     expect(mockOpenAccessibility).toHaveBeenCalledTimes(1);
-    await fireEvent.press(screen.getByLabelText('引导授权短信'));
-    expect(mockRequestSms).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByLabelText('引导去设置电池优化'));
     expect(mockOpenBattery).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByLabelText('引导去设置自启动'));

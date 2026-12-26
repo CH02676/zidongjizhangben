@@ -1,10 +1,8 @@
 package expo.modules.autoentry
 
-import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
@@ -98,15 +96,6 @@ class AutoEntryModule : Module() {
         } catch (_: Throwable) {
           false
         }
-      }
-    }
-
-    Function("hasSmsPermission") {
-      val context = this@AutoEntryModule.appContext.reactContext
-      if (context == null) {
-        false
-      } else {
-        context.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
       }
     }
 

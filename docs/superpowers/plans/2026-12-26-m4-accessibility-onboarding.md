@@ -1,13 +1,13 @@
 # M4 无障碍采集、权限引导与保活 Implementation Plan
 
-**目标**：在 M3 通知监听基础上补齐三件事——无障碍读取微信/支付宝支付与退款页面文本（解决通知被隐藏、微信内无系统通知等场景）、银行短信广播接收、权限引导向导与保活/状态面板。
+**目标**：在 M3 通知监听基础上补齐无障碍读取微信/支付宝支付与退款页面文本（解决通知被隐藏、微信内无系统通知等场景）、权限引导向导与保活/状态面板。（原计划的银行短信通道已于 2026-12-26 按用户需求取消：用户无开通短信功能的银行卡。）
 
 **范围**：
 1. 无障碍原生服务（`AccessibilityService`，仅微信/支付宝包名）+ JS 事件渠道 `accessibility` + 文本解析与去重融合
-2. 短信广播接收器（`SMS_RECEIVED`）+ 运行时 `RECEIVE_SMS` 权限 + 事件渠道 `sms`
-3. 权限引导向导页（通知使用权 → 无障碍 → 短信 → 保活 → 测试验证）
+2. ~~短信广播接收器（`SMS_RECEIVED`）+ 运行时 `RECEIVE_SMS` 权限 + 事件渠道 `sms`~~（已取消并移除）
+3. 权限引导向导页（通知使用权 → 无障碍 → 保活 → 测试验证）
 4. 保活：前台常驻服务、电池优化白名单与自启动设置入口
-5. 状态面板：自动记账页展示通知/无障碍/短信/保活四项状态；首页服务掉线提示条
+5. 状态面板：自动记账页展示通知/无障碍/保活三项状态；首页服务掉线提示条
 6. 全量验证、构建与 README 更新
 
 **不做**：CSV 导入导出、备份恢复、周期账单（M5）；深色模式、隐私中心、release APK 打磨（M6）。
@@ -40,14 +40,16 @@
 - [x] 测试：`__tests__/auto-entry-screen.test.tsx` 覆盖状态展示与跳转。
 - [x] 流水线测试：隐藏通知（`1个联系人发来1条消息`）忽略 → 无障碍凭证页文本进入待确认（含商户「曹光乾」）→ 确认学习规则；通知与无障碍同一笔 90 秒内跨渠道合并并补全商户。
 
-## Task 3: 银行短信广播接收器
+## Task 3: 银行短信广播接收器（已取消并移除）
 
-- [x] `AutoEntrySmsReceiver.kt`：`SMS_RECEIVED` 广播，读取 `pdus` 发件人与正文，仅银行短号/银行签名可交给 JS（其余直接丢弃，不转发）；通过 `AutoEntryEventBus` 以 `channel="sms"`、`packageName="sms"`、`title=""`、`text`、`sender` 发出；不写日志、不落盘。
-- [x] Manifest 注册 receiver 与 `RECEIVE_SMS` 权限（`android:exported="true"` + `BROADCAST_SMS` 权限由系统持有）。
-- [x] `NativeAutoEntryEvent` 增加 `sender?: string | null`；`events.ts` 透传 `sender`。
-- [x] JS 侧 `hasSmsPermission` / `requestSmsPermission`（`PermissionsAndroid`）与 `auto_entry_channel_sms` 开关；`AutoEntryListener` 按渠道开关过滤。
-- [x] 测试：短信事件转换、监听组件按渠道开关过滤。
-- [x] 真机验证需运行时授权 RECEIVE_SMS。
+> 2026-12-26：用户确认没有开通短信功能的银行卡，取消银行短信通道。`AutoEntrySmsReceiver.kt`、`RECEIVE_SMS` 权限、`parsers/sms.ts`、`hasSmsPermission`/`requestSmsPermission`、状态页卡片与引导步骤均已移除；`sms` 仅作为数据库历史兼容值保留，不再产生新事件。
+
+- [x] ~~`AutoEntrySmsReceiver.kt`：`SMS_RECEIVED` 广播……~~（已删除）
+- [x] ~~Manifest 注册 receiver 与 `RECEIVE_SMS` 权限……~~（已移除）
+- [x] ~~`NativeAutoEntryEvent` 增加 `sender`；`events.ts` 透传 `sender`。~~（已移除）
+- [x] ~~JS 侧 `hasSmsPermission` / `requestSmsPermission` 与 `auto_entry_channel_sms` 开关。~~（已移除）
+- [x] ~~测试：短信事件转换、监听组件按渠道开关过滤。~~（已删除短信相关用例）
+- [x] ~~真机验证需运行时授权 RECEIVE_SMS。~~（不再需要）
 
 ## Task 4: 保活（前台常驻服务 + 电池白名单/自启动入口）
 
@@ -60,13 +62,13 @@
 
 ## Task 5: 权限引导向导页与状态面板
 
-- [x] 新增 `src/app/auto-entry-guide.tsx`：步骤卡片（通知使用权 → 无障碍 → 短信 → 保活 → 测试验证），每步显示当前状态 ✓/✗、一键跳转按钮、返回自动检测（`useFocusEffect` 刷新）；底部可跳过。
-- [x] 自动记账状态页改为四项状态：通知监听、无障碍、短信、保活，各自 ✓/✗；提供「权限引导」入口；保留通知监听捕获开关与无障碍/短信通道开关。
+- [x] 新增 `src/app/auto-entry-guide.tsx`：步骤卡片（通知使用权 → 无障碍 → 保活 → 测试验证；原短信步骤已移除），每步显示当前状态 ✓/✗、一键跳转按钮、返回自动检测（`useFocusEffect` 刷新）；底部可跳过。
+- [x] 自动记账状态页改为三项状态：通知监听、无障碍、保活，各自 ✓/✗；提供「权限引导」入口；保留通知监听捕获开关与无障碍通道开关。
 - [x] 首页服务掉线提示条：当通知监听已授权但未连接、或无障碍已授权但未连接时显示黄色提示条「自动记账服务已断开，点击恢复」，点击进入自动记账页。
 - [x] 测试：向导页状态与跳转、状态页四项状态、首页掉线提示条。
 
 ## Task 6: 全量验证与文档
 
 - [x] `npm test -- --maxWorkers=2` 全绿、`npm run typecheck` 0、`npx expo prebuild --platform android --clean`、`npm run check:permissions`、`./gradlew assembleDebug`、`npx expo export`。
-- [x] 更新 README：M4 说明、目录约定、真机验收清单（无障碍授权、隐藏通知/退款页面捕获、短信、保活、掉线条）。
-- [ ] 真机验收（红米 K70）：无障碍服务开启后关闭微信通知详情仍能捕获；微信内退款/美团退款页面；短信银行通知；保活与状态面板；数据库无原文。
+- [x] 更新 README：M4 说明、目录约定、真机验收清单（无障碍授权、隐藏通知/退款页面捕获、保活、掉线条；银行短信已移除）。
+- [ ] 真机验收（红米 K70）：无障碍服务开启后关闭微信通知详情仍能捕获；微信内退款/美团退款页面；保活与状态面板；数据库无原文。（已实测微信 8.0.80 不暴露无障碍节点，改用支付宝无障碍与通知路径验证；银行短信已取消。）
