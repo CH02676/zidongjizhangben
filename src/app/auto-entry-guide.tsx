@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useDb } from '@/db/DbProvider';
 import { countPendingEntries } from '@/db/repositories/pendingEntries';
@@ -50,6 +50,13 @@ export default function AutoEntryGuideScreen() {
   useFocusEffect(useCallback(() => {
     refreshStatus();
   }, [refreshStatus]));
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') refreshStatus();
+    });
+    return () => subscription.remove();
+  }, [refreshStatus]);
 
   const view = useMemo(() => loadAutoEntryGuideView(db, revision), [db, revision]);
 

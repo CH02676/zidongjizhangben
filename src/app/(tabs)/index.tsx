@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppState, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmountText } from '@/components/AmountText';
@@ -73,6 +73,13 @@ export default function BillHomeScreen() {
       refreshServiceStatus();
     }, [bumpRevision, refreshServiceStatus]),
   );
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') refreshServiceStatus();
+    });
+    return () => subscription.remove();
+  }, [refreshServiceStatus]);
 
   const { summary, sections, pendingCount } = useMemo(() => loadMonthView(db, month, revision), [db, month, revision]);
 

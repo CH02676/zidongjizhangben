@@ -7,7 +7,10 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
-/** 仅读取微信/支付宝当前窗口文本，识别到支付/退款结果页时把合并文本交给 JS 解析；不写日志、不落盘。 */
+/**
+ * 仅读取微信/支付宝当前窗口文本，识别到支付/退款结果页时把合并文本交给 JS 解析；不写日志、不落盘。
+ * 注意：实测部分微信版本不向无障碍服务暴露界面节点（根节点无子节点），这种情况下不会产生事件。
+ */
 class AutoEntryAccessibilityService : AccessibilityService() {
   private var lastSignature: String = ""
   private var lastEmitAt: Long = 0L
@@ -17,9 +20,23 @@ class AutoEntryAccessibilityService : AccessibilityService() {
     try {
       val pkg = event.packageName?.toString() ?: return
       if (pkg != AutoEntryPackages.WECHAT && pkg != AutoEntryPackages.ALIPAY) return
-      val root = rootInActiveWindow ?: return
       val texts = ArrayList<String>()
-      collectTexts(root, texts, 0)
+      val activeRoot = rootInActiveWindow
+      if (activeRoot != null && activeRoot.packageName?.toString() == pkg) {
+        collectTexts(activeRoot, texts, 0)
+      }
+      try {
+        val wins = windows
+        if (wins != null) {
+          for (w in wins) {
+            val r = w.root ?: continue
+            if (r.packageName?.toString() != pkg) continue
+            if (activeRoot != null && r === activeRoot) continue
+            collectTexts(r, texts, 0)
+          }
+        }
+      } catch (_: Throwable) {
+      }
       val text = texts.joinToString(" ").replace(Regex("\\s+"), " ").trim()
       if (text.isEmpty() || text.length > 600) return
       if (!PAYMENT_HINT_RE.containsMatchIn(text)) return
