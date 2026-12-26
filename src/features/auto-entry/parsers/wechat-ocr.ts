@@ -104,8 +104,8 @@ function extractLongNumericId(lines: string[]): string | null {
 
 const CN_TIME_RE = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(\d{1,2})[:：](\d{2})(?::(\d{2}))?/;
 const STD_TIME_RE = /(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/;
-const PAYMENT_TIME_LABEL_RE = /(支付时[间问]|交易时[间问]|付款时[间问])/;
-const BILL_MARKER_RE = /(当前状态|支付时[间问]|交易时[间问]|交易单号|商户单号)/;
+const PAYMENT_TIME_LABEL_RE = /((?:支付|交易|付款|退款|到账|入账|处理)时[间问])/;
+const BILL_MARKER_RE = /(当前状态|支付时[间问]|交易时[间问]|付款时[间问]|退款时[间问]|到账时[间问]|交易单号|商户单号|退款单号)/;
 
 function normalizeOcrTimeText(value: string): string | null {
   const match = CN_TIME_RE.exec(value) ?? STD_TIME_RE.exec(value);
@@ -153,9 +153,9 @@ export function parseWechatOcrEvent(input: ParserInput): ParsedCandidate | null 
   const merchant = extractByPatterns(text, OCR_MERCHANT_PATTERNS) ?? extractOcrMerchant(lines, amount);
   const externalId = extractExternalId(text) ?? extractLongNumericId(lines);
   const occurredAt = extractWechatPaymentTime(lines);
-  // 交易详情/账单详情页一定包含支付时间或交易单号；两者都没识别到说明页面未加载完整或 OCR 漏读，
-  // 不生成记录，避免把历史账单按当前时间误记成新交易。
-  if (BILL_MARKER_RE.test(text) && !occurredAt && !externalId) return null;
+  // 交易详情/账单详情/退款详情页一定包含支付或退款时间；未识别到时间说明页面未加载完整或 OCR 漏读，
+  // 不生成记录，避免把历史账单按当前时间误记成新交易（即使读到了交易单号也先丢弃）。
+  if (BILL_MARKER_RE.test(text) && !occurredAt) return null;
   const candidate = buildCandidate({ direction, amount, merchant, externalId, text });
   if (!candidate) return null;
   return occurredAt ? { ...candidate, occurredAt } : candidate;
