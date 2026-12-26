@@ -22,6 +22,13 @@ describe('共享组件', () => {
     expect(screen.getByText('点击右下角 + 记第一笔')).toBeTruthy();
   });
 
+  it('EmptyState 支持可选主按钮', async () => {
+    const onAction = jest.fn();
+    await render(<EmptyState icon="📒" title="还没有账单" hint="提示" actionLabel="记第一笔" onAction={onAction} />);
+    await fireEvent.press(screen.getByLabelText('记第一笔'));
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
   it('NumericKeypad 按下按键回调对应值', async () => {
     const onKey = jest.fn();
     await render(<NumericKeypad onKey={onKey} />);

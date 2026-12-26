@@ -99,6 +99,18 @@ export function deleteTransaction(db: AppDb, id: string): void {
   db.delete(transactions).where(eq(transactions.id, id)).run();
 }
 
+/** 撤销删除：按原样恢复流水（保留原 id、时间、来源、单号与状态）。 */
+export function restoreTransaction(db: AppDb, row: Transaction): void {
+  if (!row.id || !row.accountId) throw new Error('记录不存在');
+  if (getTransaction(db, row.id)) throw new Error('记录已存在');
+  db.insert(transactions).values({
+    id: row.id, type: row.type, amount: row.amount, categoryId: row.categoryId, accountId: row.accountId,
+    toAccountId: row.toAccountId, occurredAt: row.occurredAt, note: row.note, merchant: row.merchant,
+    source: row.source, externalId: row.externalId, status: row.status, relatedId: row.relatedId,
+    createdAt: row.createdAt, updatedAt: row.updatedAt,
+  }).run();
+}
+
 export interface TransactionRangeFilter {
   categoryIds?: string[];
   type?: 'expense' | 'income';

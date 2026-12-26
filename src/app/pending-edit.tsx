@@ -10,6 +10,7 @@ import { confirmPendingEntry } from '@/features/auto-entry/actions';
 import { getPendingDefaults } from '@/features/auto-entry/defaults';
 import { formatPendingTime, pendingTypeLabel, sourceLabel } from '@/features/auto-entry/labels';
 import { errorMessage } from '@/lib/errors';
+import { tapFeedback } from '@/lib/haptics';
 import { formatYuan } from '@/lib/money';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
@@ -81,6 +82,7 @@ export default function PendingEditScreen() {
     try {
       confirmPendingEntry(db, pending.id, payload);
       bumpRevision();
+      tapFeedback();
       router.back();
     } catch (e) {
       savedRef.current = false;

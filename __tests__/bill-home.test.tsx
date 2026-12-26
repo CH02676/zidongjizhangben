@@ -4,7 +4,7 @@ import BillHomeScreen from '../src/app/(tabs)/index';
 import { createAccount } from '../src/db/repositories/accounts';
 import { createCategory } from '../src/db/repositories/categories';
 import { createPendingEntry } from '../src/db/repositories/pendingEntries';
-import { createTransaction } from '../src/db/repositories/transactions';
+import { createTransaction, getTransaction } from '../src/db/repositories/transactions';
 import { formatMonthTitle, monthKeyOf, shiftMonth, toLocalIso } from '../src/lib/date';
 import { createTestDb } from './helpers/testDb';
 
@@ -65,7 +65,7 @@ describe('账单首页', () => {
     expect(screen.getAllByText('-¥25.00').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('无流水时显示空态', async () => {
+  it('无流水时显示空态与记第一笔主按钮', async () => {
     const { db } = await createTestDb();
 
     await render(
@@ -75,6 +75,8 @@ describe('账单首页', () => {
     );
 
     expect(screen.getByText('还没有账单')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('记第一笔'));
+    expect(mockNavigate).toHaveBeenCalledWith('/entry');
   });
 
   it('汇总卡显示本月支出、收入、结余，日头显示当日收支合计', async () => {
@@ -239,5 +241,42 @@ describe('账单首页', () => {
     mockReadAccessibilityConnected.mockReturnValue(true);
     await render(<DbProvider db={db}><BillHomeScreen /></DbProvider>);
     expect(screen.queryByText('自动记账服务已断开，点击恢复')).toBeNull();
+  });
+
+  it('删除流水后显示撤销条，撤销可恢复原流水', async () => {
+    const { db } = await createTestDb();
+    const account = createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+    const category = createCategory(db, { name: '餐饮', kind: 'expense' });
+    const tx = createTransaction(db, {
+      type: 'expense', amount: 2500, categoryId: category.id, accountId: account.id, toAccountId: null,
+      occurredAt: toLocalIso(new Date()), note: '午饭',
+    });
+    await render(<DbProvider db={db}><BillHomeScreen /></DbProvider>);
+    expect(screen.getByText(/午饭/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('删除这笔流水'));
+    expect(screen.getByText('已删除 1 笔流水')).toBeTruthy();
+    expect(screen.queryByText(/午饭/)).toBeNull();
+    expect(getTransaction(db, tx.id)).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText('撤销删除'));
+    expect(screen.queryByText('已删除 1 笔流水')).toBeNull();
+    expect(getTransaction(db, tx.id)).toEqual(tx);
+    expect(screen.getByText(/午饭/)).toBeTruthy();
+  });
+
+  it('流水行支持无障碍删除动作', async () => {
+    const { db } = await createTestDb();
+    const account = createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+    const category = createCategory(db, { name: '餐饮', kind: 'expense' });
+    const tx = createTransaction(db, {
+      type: 'expense', amount: 2500, categoryId: category.id, accountId: account.id, toAccountId: null,
+      occurredAt: toLocalIso(new Date()), note: '午饭',
+    });
+    await render(<DbProvider db={db}><BillHomeScreen /></DbProvider>);
+    const row = screen.getByRole('button', { name: /餐饮/ });
+    await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
+    expect(getTransaction(db, tx.id)).toBeNull();
+    expect(screen.getByText('已删除 1 笔流水')).toBeTruthy();
   });
 });

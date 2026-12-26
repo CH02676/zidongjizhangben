@@ -19,6 +19,7 @@ import { insertAtCursor, keypadTextToCents, type KeypadKey } from '@/features/tr
 import { validateTransactionDraft, type FieldErrors } from '@/features/transactions/validation';
 import { formatDateButton, monthKeyOf, setDatePart, toLocalIso } from '@/lib/date';
 import { errorMessage } from '@/lib/errors';
+import { tapFeedback } from '@/lib/haptics';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
 
@@ -113,6 +114,7 @@ export default function EntryScreen() {
       else createTransaction(db, input);
       void triggerBudgetAlerts(db, monthKeyOf(occurredAt));
       bumpRevision();
+      tapFeedback();
       router.back();
     } catch (err) {
       savedRef.current = false;
@@ -136,6 +138,7 @@ export default function EntryScreen() {
             deleteTransaction(db, editing.id);
             void triggerBudgetAlerts(db, monthKeyOf(editing.occurredAt));
             bumpRevision();
+            tapFeedback();
             router.back();
           } catch (err) {
             deleteDoneRef.current = false;
@@ -340,7 +343,8 @@ const styles = StyleSheet.create({
   scrollContent: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
   segmentWrap: { marginBottom: spacing.md },
   amountBox: { backgroundColor: colors.card, borderRadius: radius.lg, padding: spacing.lg, alignItems: 'center', gap: spacing.xs },
-  amountLabel: { fontSize: 12, color: colors.textSecondary },  section: { marginTop: spacing.lg },
+  amountLabel: { fontSize: 12, color: colors.textSecondary },
+  section: { marginTop: spacing.lg },
   sectionTitle: { fontSize: 13, color: colors.textSecondary, marginBottom: spacing.sm },
   sectionGap: { marginTop: spacing.lg },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },

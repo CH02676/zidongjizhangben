@@ -8,6 +8,7 @@ import type { AppDb, PendingEntry } from '@/db/types';
 import { confirmPendingEntries, confirmPendingEntry, ignorePendingEntry } from '@/features/auto-entry/actions';
 import { formatPendingTime, pendingTypeLabel, sourceLabel } from '@/features/auto-entry/labels';
 import { errorMessage } from '@/lib/errors';
+import { tapFeedback } from '@/lib/haptics';
 import { formatYuan } from '@/lib/money';
 import { useTapGuard } from '@/lib/useTapGuard';
 import { useLedgerStore } from '@/stores/ledger';
@@ -59,6 +60,7 @@ export default function PendingScreen() {
       setError('');
       setMessage('');
       bumpRevision();
+      tapFeedback();
     } catch (e) {
       setMessage('');
       setError(errorMessage(e));
@@ -71,6 +73,7 @@ export default function PendingScreen() {
       setError('');
       setMessage('');
       bumpRevision();
+      tapFeedback();
     } catch (e) {
       setMessage('');
       setError(errorMessage(e));
@@ -88,6 +91,7 @@ export default function PendingScreen() {
     }
     if (!result) return;
     setError('');
+    if (result.confirmed > 0) tapFeedback();
     setMessage(result.failed > 0 ? `已确认 ${result.confirmed} 笔，${result.failed} 笔需手动处理` : `已确认 ${result.confirmed} 笔`);
     bumpRevision();
   };

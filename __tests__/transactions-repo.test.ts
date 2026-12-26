@@ -1,5 +1,5 @@
 import {
-  createTransaction, deleteTransaction, getMonthSummary, getTransaction, listTransactionsByRange, updateTransaction,
+  createTransaction, deleteTransaction, getMonthSummary, getTransaction, listTransactionsByRange, restoreTransaction, updateTransaction,
 } from '../src/db/repositories/transactions';
 import { createAccount, setAccountArchived } from '../src/db/repositories/accounts';
 import { createCategory, setCategoryArchived } from '../src/db/repositories/categories';
@@ -147,5 +147,18 @@ describe('transactions 仓库', () => {
     createTransaction(db, { type: 'expense', amount: 50, categoryId: food.id, accountId: cash.id, toAccountId: null, occurredAt: '2026-12-01T00:00:00' });
     createTransaction(db, { type: 'expense', amount: 70, categoryId: food.id, accountId: cash.id, toAccountId: null, occurredAt: '2027-01-01T00:00:00' });
     expect(getMonthSummary(db, '2026-12').expense).toBe(50);
+  });
+
+  it('删除后可原样恢复流水（保留 id、来源、单号与状态），重复恢复报错', async () => {
+    const { db, cash, food } = await setup();
+    const tx = createTransaction(db, {
+      type: 'expense', amount: 1990, categoryId: food.id, accountId: cash.id, toAccountId: null,
+      occurredAt: '2026-12-26T12:00:00', note: '退款', merchant: '美团', source: 'wechat', externalId: 'ext-1',
+    });
+    deleteTransaction(db, tx.id);
+    expect(getTransaction(db, tx.id)).toBeNull();
+    restoreTransaction(db, tx);
+    expect(getTransaction(db, tx.id)).toEqual(tx);
+    expect(() => restoreTransaction(db, tx)).toThrow('记录已存在');
   });
 });

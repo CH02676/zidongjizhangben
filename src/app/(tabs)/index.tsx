@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, AppState, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmountText } from '@/components/AmountText';
@@ -7,11 +7,13 @@ import { EmptyState } from '@/components/EmptyState';
 import { TransactionRow } from '@/components/TransactionRow';
 import { useDb } from '@/db/DbProvider';
 import { countPendingEntries } from '@/db/repositories/pendingEntries';
-import { getMonthSummary, listTransactionsByRange } from '@/db/repositories/transactions';
+import { deleteTransaction, getMonthSummary, getTransaction, listTransactionsByRange, restoreTransaction } from '@/db/repositories/transactions';
 import { readAccessibilityConnected, readAccessibilityEnabled, readAutoEntryStatus } from '@/lib/auto-entry';
-import type { AppDb, TransactionListItem } from '@/db/types';
+import type { AppDb, Transaction, TransactionListItem } from '@/db/types';
 import { groupTransactionsByDay, type DayGroup } from '@/features/transactions/groupByDay';
 import { formatDayTitle, formatMonthTitle, monthKeyOf, monthRange, shiftMonth, toLocalIso } from '@/lib/date';
+import { errorMessage } from '@/lib/errors';
+import { tapFeedback } from '@/lib/haptics';
 import { formatYuan } from '@/lib/money';
 import { useLedgerStore } from '@/stores/ledger';
 import { useTapGuard } from '@/lib/useTapGuard';
@@ -62,6 +64,50 @@ export default function BillHomeScreen() {
   const bumpRevision = useLedgerStore((s) => s.bumpRevision);
   const [month, setMonth] = useState(() => monthKeyOf(toLocalIso(new Date())));
   const [serviceDown, setServiceDown] = useState(() => computeServiceDown());
+  const [undoTarget, setUndoTarget] = useState<Transaction | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const UNDO_DURATION_MS = 5000;
+
+  const clearUndoTimer = useCallback(() => {
+    if (undoTimer.current) {
+      clearTimeout(undoTimer.current);
+      undoTimer.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearUndoTimer, [clearUndoTimer]);
+
+  const onDeleteRow = (item: TransactionListItem) => {
+    const row = getTransaction(db, item.id);
+    if (!row) return;
+    try {
+      deleteTransaction(db, item.id);
+    } catch (e) {
+      Alert.alert('删除失败', errorMessage(e, '请重试'));
+      return;
+    }
+    bumpRevision();
+    tapFeedback();
+    clearUndoTimer();
+    setUndoTarget(row);
+    undoTimer.current = setTimeout(() => {
+      setUndoTarget(null);
+      undoTimer.current = null;
+    }, UNDO_DURATION_MS);
+  };
+
+  const onUndoDelete = () => {
+    if (!undoTarget) return;
+    try {
+      restoreTransaction(db, undoTarget);
+      bumpRevision();
+      tapFeedback();
+    } catch (e) {
+      Alert.alert('撤销失败', errorMessage(e, '请重试'));
+    }
+    clearUndoTimer();
+    setUndoTarget(null);
+  };
 
   const refreshServiceStatus = useCallback(() => {
     setServiceDown(computeServiceDown());
@@ -142,7 +188,15 @@ export default function BillHomeScreen() {
         sections={sections}
         keyExtractor={(item) => item.id}
         contentContainerStyle={sections.length === 0 ? styles.emptyContainer : styles.listContent}
-        ListEmptyComponent={<EmptyState icon="📒" title="还没有账单" hint="点击右下角 + 记第一笔" />}
+        ListEmptyComponent={
+          <EmptyState
+            icon="📒"
+            title="还没有账单"
+            hint="点击右下角 + 记第一笔"
+            actionLabel="记第一笔"
+            onAction={() => { if (allowTap('/entry-empty')) router.navigate('/entry'); }}
+          />
+        }
         renderSectionHeader={({ section }) => (
           <View style={styles.dayHeader}>
             <Text style={styles.dayTitle}>{formatDayTitle(section.day)}</Text>
@@ -153,9 +207,22 @@ export default function BillHomeScreen() {
           </View>
         )}
         renderItem={({ item }) => (
-          <TransactionRow item={item} onPress={() => { const key = `/entry:${item.id}`; if (allowTap(key)) router.navigate({ pathname: '/entry', params: { id: item.id } }); }} />
+          <TransactionRow
+            item={item}
+            onPress={() => { const key = `/entry:${item.id}`; if (allowTap(key)) router.navigate({ pathname: '/entry', params: { id: item.id } }); }}
+            onDelete={() => onDeleteRow(item)}
+          />
         )}
       />
+
+      {undoTarget ? (
+        <View style={styles.undoBar}>
+          <Text style={styles.undoText}>已删除 1 笔流水</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="撤销删除" hitSlop={10} onPress={onUndoDelete}>
+            <Text style={styles.undoAction}>撤销</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <Pressable accessibilityRole="button" accessibilityLabel="记一笔" android_ripple={{ color: 'rgba(255,255,255,0.35)', borderless: false }} style={styles.fab} onPress={() => { if (allowTap('/entry')) router.navigate('/entry'); }}>
         <Text style={styles.fabText}>+</Text>
@@ -193,4 +260,7 @@ const styles = StyleSheet.create({
   dayIncome: { color: colors.income },
   fab: { position: 'absolute', right: spacing.xl, bottom: spacing.xl, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   fabText: { fontSize: 30, color: '#FFFFFF', lineHeight: 32 },
+  undoBar: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: 88, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.text, borderRadius: radius.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, elevation: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
+  undoText: { fontSize: 14, color: '#FFFFFF' },
+  undoAction: { fontSize: 14, fontWeight: '700', color: '#8FB0FF' },
 });
