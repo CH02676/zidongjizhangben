@@ -78,6 +78,23 @@ describe('待确认动作', () => {
     expect(listAutoImportRules(db)[0]).toMatchObject({ matchValue: '信用卡还款', categoryId: null, accountId: wechat.id });
   });
 
+  it('退款类待确认确认/忽略都不学习商户规则', async () => {
+    const { db, wechat, otherIncome } = await setup();
+    const pending = createPendingEntry(db, {
+      ...base, source: 'app', type: 'income', amount: 5990, merchant: '美团', categoryHint: '退款',
+    });
+    const tx = confirmPendingEntry(db, pending.id);
+    expect(tx).toMatchObject({ type: 'income', amount: 5990, merchant: '美团', source: 'app' });
+    expect(listAutoImportRules(db)).toHaveLength(0);
+
+    const ignored = createPendingEntry(db, {
+      ...base, source: 'app', type: 'income', amount: 5990, merchant: '美团', categoryHint: '退款', occurredAt: '2026-12-25T13:00:00',
+    });
+    ignorePendingEntry(db, ignored.id);
+    expect(getPendingEntry(db, ignored.id)?.status).toBe('ignored');
+    expect(listAutoImportRules(db)).toHaveLength(0);
+  });
+
   it('learn=false 时不写规则', async () => {
     const { db } = await setup();
     const pending = createPendingEntry(db, base);

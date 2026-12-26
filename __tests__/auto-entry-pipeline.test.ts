@@ -222,6 +222,22 @@ describe('自动记账流水线', () => {
     });
   });
 
+  it('退款通知即使命中已有规则也强制进入待确认，不自动落账', async () => {
+    const { db, refundCat, debit } = await setup();
+    const rule = upsertAutoImportRule(db, {
+      source: 'app', matchType: 'merchant', matchValue: '美团', categoryId: refundCat.id, accountId: debit.id, ignore: false,
+    });
+    const hitsBefore = rule.hitCount;
+    const outcome = processAutoEntryEvent(db, {
+      channel: 'notification', packageName: 'com.sankuai.meituan', title: '退款通知',
+      text: '您有一笔59.90元的退款，点击查看详情！', postedAt: '2026-12-26T15:10:00',
+    });
+    expect(outcome).toMatchObject({ kind: 'pending', type: 'income', amount: 5990 });
+    expect(listTransactionsByRange(db, '2026-12-26T00:00:00', '2026-12-27T00:00:00')).toHaveLength(0);
+    expect(listAutoImportRules(db).find((r) => r.source === 'app')?.hitCount).toBe(hitsBefore);
+    expect(listPendingEntries(db, 'pending')[0]).toMatchObject({ source: 'app', merchant: '美团', categoryHint: '退款' });
+  });
+
   it('消费类 App 退款找不到原流水时按收入进入待确认', async () => {
     const { db } = await setup();
     const outcome = processAutoEntryEvent(db, {

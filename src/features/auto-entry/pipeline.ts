@@ -142,13 +142,16 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
       source, type: entryType, amount: candidate.amount, merchant: candidate.merchant,
       externalId: candidate.externalId, occurredAt, categoryHint,
     };
-    const rule = findMatchingRule(listAutoImportRules(db), { source, merchant: candidate.merchant });
-    if (rule?.ignore) return { kind: 'ignored', reason: 'rule' };
-    if (rule) {
-      const recorded = recordWithRule(db, ruleEntry, rule);
-      if (recorded) {
-        incrementAutoImportRuleHit(db, rule.id);
-        return { kind: 'recorded', transactionId: recorded.id, amount: recorded.amount, type: entryType };
+    // 退款通知不命中自动规则、不自动落账，始终进入待确认由用户确认。
+    if (candidate.type !== 'refund') {
+      const rule = findMatchingRule(listAutoImportRules(db), { source, merchant: candidate.merchant });
+      if (rule?.ignore) return { kind: 'ignored', reason: 'rule' };
+      if (rule) {
+        const recorded = recordWithRule(db, ruleEntry, rule);
+        if (recorded) {
+          incrementAutoImportRuleHit(db, rule.id);
+          return { kind: 'recorded', transactionId: recorded.id, amount: recorded.amount, type: entryType };
+        }
       }
     }
 

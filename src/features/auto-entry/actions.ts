@@ -11,7 +11,13 @@ export interface ConfirmPendingOptions {
   learn?: boolean;
 }
 
+function isRefundPending(pending: PendingEntry): boolean {
+  return pending.categoryHint === '退款';
+}
+
 function learnRuleFromPending(db: AppDb, pending: PendingEntry, tx: Transaction): void {
+  // 退款通知不学习商户规则：App 来源的商户只是 App 名（如美团），学了会把之后的付款也误记成退款。
+  if (isRefundPending(pending)) return;
   const merchant = pending.merchant?.trim();
   if (!merchant) return;
   try {
@@ -67,6 +73,8 @@ export function ignorePendingEntry(db: AppDb, pendingId: string): void {
   if (!pending) throw new Error('待确认记录不存在');
   if (pending.status !== 'pending') throw new Error('该记录已处理');
   setPendingEntryStatus(db, pending.id, 'ignored');
+  // 忽略退款通知不写 ignore 规则，避免把该商户之后的真实消费通知一起吞掉。
+  if (isRefundPending(pending)) return;
   const merchant = pending.merchant?.trim();
   if (!merchant) return;
   try {
