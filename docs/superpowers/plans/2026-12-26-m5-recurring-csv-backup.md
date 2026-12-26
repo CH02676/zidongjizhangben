@@ -27,24 +27,27 @@
 
 ## Task 3: CSV 流水导出
 
-- [ ] 实现流水 CSV 导出（按月份 / 全部），字段覆盖时间、类型、金额、分类、账户、转入账户、商户/备注、来源、单号。
-- [ ] 页面：`src/app/export.tsx`（导出流水 CSV、导出完整备份、从备份恢复入口），「我的」页加入口。
-- [ ] 测试：CSV 转义、金额格式、按月份筛选、导出元数据。
+- [x] `src/features/export/csv.ts`：RFC 4180 转义、金额格式化、BOM/CRLF、字段（交易时间、类型、金额、分类、账户、转入账户、商户、备注、来源、交易单号）。
+- [x] `src/features/export/exportTransactions.ts`：按月份/全部导出，按发生时间升序；`src/lib/files.ts` 写入缓存并调起系统分享。
+- [x] 页面：`src/app/export.tsx`（导出本月/全部 CSV、导出完整备份、从备份恢复），「我的」页加入口。
+- [x] 测试：`export-csv.test.ts`、`export-screen.test.tsx`、`mine.test.tsx`、`react-compiler-refresh.test.ts`。
 
 ## Task 4: 微信/支付宝 CSV 账单导入对账
 
-- [ ] 解析微信支付账单 CSV / 支付宝账单 CSV（容错编码与表头定位），字段映射与校验。
-- [ ] 按交易单号去重导入（`source = 'csv'`），返回导入报告（新增 / 重复 / 失败行数及原因）。
-- [ ] 页面：`src/app/csv-import.tsx`。
-- [ ] 测试：真实文案 fixtures、重复导入幂等、失败行不中断整批。
+- [x] `src/features/csv-import/parse.ts`：CSV 解析状态机、微信/支付宝表头识别、金额/时间/交易号清理、跳过不计收支/关闭行、失败行原因。
+- [x] `src/features/csv-import/encoding.ts`：UTF-8 优先、GBK/GB18030 自动回退（iconv-lite + buffer）。
+- [x] `src/features/csv-import/import.ts`：按交易单号去重，写入 `source = 'csv'`，默认「其他」/「其他收入」分类，导入报告。
+- [x] 页面：`src/app/csv-import.tsx`（选择文件、账户选择、识别摘要、导入报告）。
+- [x] 测试：`csv-import-parse.test.ts`、`csv-import-encoding.test.ts`、`csv-import-import.test.ts`、`csv-import-screen.test.tsx`。
 
 ## Task 5: 完整备份导出与恢复
 
-- [ ] 备份格式：JSON（版本号、导出时间、accounts/categories/transactions/budgets/recurring_rules/auto_import_rules/settings），不含通知/界面原文。
-- [ ] 恢复前校验版本与格式；在一个事务中整体替换数据；失败回滚并提示。
-- [ ] 页面入口与测试：导出、恢复、不兼容版本拒绝、恢复后 revision 刷新。
+- [x] `src/features/backup/backup.ts`：JSON 备份（format/version/exportedAt/全部业务表）、格式/版本/字段/引用校验、单事务整体替换恢复。
+- [x] 页面入口「我的 → 导出与备份」与测试：`backup.test.ts`、`export-screen.test.tsx`。
+- [x] 测试：导出、恢复、不兼容版本拒绝、坏数据不破坏现有数据、恢复后 revision 刷新。
 
 ## Task 6: 全量验证与文档
 
-- [ ] `npm test -- --maxWorkers=2`、`npm run typecheck`、`npm run check:permissions`、debug APK 构建与真机验证。
-- [ ] 更新 README M5 章节与真机验收清单。
+- [x] 全量测试、`npm run typecheck`、`npm run check:permissions`、`expo prebuild --platform android --clean`、`./gradlew assembleDebug`、`npx expo export --platform android` 通过；新 APK 已安装到设备并确认迁移 0003。
+- [x] 更新 README M5 章节与真机验收清单。
+- [ ] 真机手动验收：周期账单生成、导出分享、备份恢复、CSV 导入（微信/支付宝真实账单）。

@@ -30,6 +30,8 @@ export default function RootLayout() {
           <Stack.Screen name="auto-entry-guide" options={{ presentation: 'modal', headerShown: true, title: '权限引导' }} />
           <Stack.Screen name="recurring" options={{ presentation: 'modal', headerShown: true, title: '周期账单' }} />
           <Stack.Screen name="recurring-edit" options={{ presentation: 'modal', headerShown: true, title: '编辑周期账单' }} />
+          <Stack.Screen name="export" options={{ presentation: 'modal', headerShown: true, title: '导出与备份' }} />
+          <Stack.Screen name="csv-import" options={{ presentation: 'modal', headerShown: true, title: 'CSV 导入' }} />
         </Stack>
       </DbProvider>
     </BootstrapGate>

@@ -1,4 +1,6 @@
 export const SOURCE_LABELS: Record<string, string> = {
+  manual: '手动',
+  csv: 'CSV',
   wechat: '微信',
   alipay: '支付宝',
   bank: '银行',

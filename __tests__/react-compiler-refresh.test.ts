@@ -61,6 +61,13 @@ describe('React Compiler 下的列表刷新依赖', () => {
     expect(condition).toContain('!==revision');
   });
 
+  it('导出与 CSV 导入页可通过 React Compiler 编译', () => {
+    for (const relPath of ['src/app/export.tsx', 'src/app/csv-import.tsx']) {
+      const code = compileWithReactCompiler(relPath);
+      expect(code).toContain('react/compiler-runtime');
+    }
+  });
+
   it('普通构建（未开启 React Compiler）不生成 memo 缓存', () => {
     const filename = path.join(ROOT, 'src/app/accounts.tsx');
     const result = babel.transformFileSync(filename, {

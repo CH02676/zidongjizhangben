@@ -42,9 +42,13 @@ describe('我的页', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/auto-rules');
   });
 
-  it('点击周期账单跳转周期账单列表', async () => {
+  it('点击周期账单、CSV 导入与导出与备份跳转对应页面', async () => {
     await render(<MineScreen />);
     await fireEvent.press(screen.getByText('周期账单'));
     expect(mockNavigate).toHaveBeenCalledWith('/recurring');
+    await fireEvent.press(screen.getByText('CSV 导入'));
+    expect(mockNavigate).toHaveBeenCalledWith('/csv-import');
+    await fireEvent.press(screen.getByText('导出与备份'));
+    expect(mockNavigate).toHaveBeenCalledWith('/export');
   });
 });
