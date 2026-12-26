@@ -8,7 +8,7 @@ describe('数据库迁移', () => {
     const names = tableNames(sqlite);
     expect(names).toEqual(expect.arrayContaining([
       'accounts', 'categories', 'transactions', 'settings', 'budgets',
-      'pending_entries', 'auto_import_rules', '__drizzle_migrations',
+      'pending_entries', 'auto_import_rules', 'recurring_rules', '__drizzle_migrations',
     ]));
     const indexes = (sqlite.prepare("select name from sqlite_master where type = 'index'").all() as { name: string }[]).map((r) => r.name);
     expect(indexes).toEqual(expect.arrayContaining([
@@ -16,6 +16,7 @@ describe('数据库迁移', () => {
       'idx_transactions_category_id', 'uq_transactions_external_id', 'idx_budgets_month',
       'idx_pending_entries_status', 'idx_pending_entries_occurred_at',
       'uq_auto_import_rules_source_type_value', 'idx_auto_import_rules_match_value',
+      'idx_recurring_rules_next_run_at',
     ]));
   });
 

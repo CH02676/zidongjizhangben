@@ -6,6 +6,7 @@ import { colors, radius, spacing } from '@/theme/tokens';
 
 const ITEMS = [
   { icon: '🏦', label: '账户管理', href: '/accounts' },
+  { icon: '🔁', label: '周期账单', href: '/recurring' },
   { icon: '🏷️', label: '分类管理', href: '/categories' },
   { icon: '🤖', label: '自动记账', href: '/auto-entry' },
   { icon: '🧠', label: '规则管理', href: '/auto-rules' },

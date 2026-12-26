@@ -5,12 +5,14 @@ import { db } from '@/db/client';
 import { DbProvider } from '@/db/DbProvider';
 import { ensureSeeded } from '@/db/seed';
 import { AutoEntryListener } from '@/features/auto-entry/AutoEntryListener';
+import { RecurringRunner } from '@/features/recurring/RecurringRunner';
 
 export default function RootLayout() {
   return (
     <BootstrapGate db={db} migrations={migrations} seed={ensureSeeded}>
       <DbProvider db={db}>
         <AutoEntryListener />
+        <RecurringRunner />
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="entry" options={{ presentation: 'fullScreenModal' }} />
@@ -26,6 +28,8 @@ export default function RootLayout() {
           <Stack.Screen name="auto-rules" options={{ presentation: 'modal', headerShown: true, title: '规则管理' }} />
           <Stack.Screen name="auto-rule-edit" options={{ presentation: 'modal', headerShown: true, title: '编辑规则' }} />
           <Stack.Screen name="auto-entry-guide" options={{ presentation: 'modal', headerShown: true, title: '权限引导' }} />
+          <Stack.Screen name="recurring" options={{ presentation: 'modal', headerShown: true, title: '周期账单' }} />
+          <Stack.Screen name="recurring-edit" options={{ presentation: 'modal', headerShown: true, title: '编辑周期账单' }} />
         </Stack>
       </DbProvider>
     </BootstrapGate>

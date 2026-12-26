@@ -110,6 +110,36 @@ export interface BudgetInput {
   amount: number;
 }
 
+export type RecurringFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
+
+export interface RecurringRule {
+  id: string;
+  type: TransactionType;
+  amount: number;
+  categoryId: string | null;
+  accountId: string;
+  toAccountId: string | null;
+  note: string | null;
+  frequency: RecurringFrequency;
+  nextRunAt: string;
+  lastRunAt: string | null;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecurringRuleInput {
+  type: TransactionType;
+  amount: number;
+  categoryId: string | null;
+  accountId: string;
+  toAccountId: string | null;
+  note: string | null;
+  frequency: RecurringFrequency;
+  nextRunAt: string;
+  enabled?: boolean;
+}
+
 export type AutoEntrySource = 'wechat' | 'alipay' | 'bank' | 'sms' | 'app';
 export type AutoEntryChannel = 'notification' | 'accessibility' | 'sms';
 export type PendingEntryType = 'expense' | 'income' | 'transfer';

@@ -98,6 +98,26 @@ export const pendingEntries = sqliteTable(
   ],
 );
 
+export const recurringRules = sqliteTable(
+  'recurring_rules',
+  {
+    id: text('id').primaryKey(),
+    type: text('type', { enum: ['expense', 'income', 'transfer'] }).notNull(),
+    amount: integer('amount').notNull(),
+    categoryId: text('category_id'),
+    accountId: text('account_id').notNull(),
+    toAccountId: text('to_account_id'),
+    note: text('note'),
+    frequency: text('frequency', { enum: ['daily', 'weekly', 'monthly', 'yearly'] }).notNull(),
+    nextRunAt: text('next_run_at').notNull(),
+    lastRunAt: text('last_run_at'),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('idx_recurring_rules_next_run_at').on(t.nextRunAt)],
+);
+
 export const autoImportRules = sqliteTable(
   'auto_import_rules',
   {

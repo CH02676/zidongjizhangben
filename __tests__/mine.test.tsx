@@ -41,4 +41,10 @@ describe('我的页', () => {
     await fireEvent.press(screen.getByText('规则管理'));
     expect(mockNavigate).toHaveBeenCalledWith('/auto-rules');
   });
+
+  it('点击周期账单跳转周期账单列表', async () => {
+    await render(<MineScreen />);
+    await fireEvent.press(screen.getByText('周期账单'));
+    expect(mockNavigate).toHaveBeenCalledWith('/recurring');
+  });
 });
