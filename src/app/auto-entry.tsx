@@ -6,8 +6,10 @@ import { countPendingEntries } from '@/db/repositories/pendingEntries';
 import { getSetting, setSetting } from '@/db/repositories/settings';
 import type { AppDb } from '@/db/types';
 import {
-  openAccessibilitySettings, openNotificationListenerSettings, readAccessibilityEnabled,
-  readAutoEntryStatus, type AutoEntryStatus,
+  openAccessibilitySettings, openAutoStartSettings, openBatteryOptimizationSettings,
+  openNotificationListenerSettings, readAccessibilityEnabled, readAccessibilityConnected,
+  readAutoEntryStatus, readIgnoringBatteryOptimizations, readKeepAliveRunning,
+  readSmsPermission, requestSmsPermission, type AutoEntryStatus,
 } from '@/lib/auto-entry';
 import { errorMessage } from '@/lib/errors';
 import { useTapGuard } from '@/lib/useTapGuard';
@@ -16,14 +18,18 @@ import { colors, radius, spacing } from '@/theme/tokens';
 
 export interface AutoEntryView {
   enabled: boolean;
+  accessibilityChannel: boolean;
+  smsChannel: boolean;
   pendingCount: number;
 }
 
 /** 自动记账视图读取。revision 必须被函数体真实读取，供 React Compiler 推导缓存依赖。 */
 export function loadAutoEntryView(db: AppDb, revision: number): AutoEntryView {
-  if (revision < 0) return { enabled: true, pendingCount: 0 };
+  if (revision < 0) return { enabled: true, accessibilityChannel: true, smsChannel: true, pendingCount: 0 };
   return {
     enabled: getSetting(db, 'auto_entry_channel_notification') !== '0',
+    accessibilityChannel: getSetting(db, 'auto_entry_channel_accessibility') !== '0',
+    smsChannel: getSetting(db, 'auto_entry_channel_sms') !== '0',
     pendingCount: countPendingEntries(db),
   };
 }
@@ -36,11 +42,19 @@ export default function AutoEntryScreen() {
   const bumpRevision = useLedgerStore((s) => s.bumpRevision);
   const [status, setStatus] = useState<AutoEntryStatus>(() => readAutoEntryStatus());
   const [accessibilityEnabled, setAccessibilityEnabled] = useState(() => readAccessibilityEnabled());
+  const [accessibilityConnected, setAccessibilityConnected] = useState(() => readAccessibilityConnected());
+  const [smsGranted, setSmsGranted] = useState(() => readSmsPermission());
+  const [keepAliveRunning, setKeepAliveRunning] = useState(() => readKeepAliveRunning());
+  const [batteryIgnored, setBatteryIgnored] = useState(() => readIgnoringBatteryOptimizations());
   const [settingError, setSettingError] = useState('');
 
   const refreshStatus = useCallback(() => {
     setStatus(readAutoEntryStatus());
     setAccessibilityEnabled(readAccessibilityEnabled());
+    setAccessibilityConnected(readAccessibilityConnected());
+    setSmsGranted(readSmsPermission());
+    setKeepAliveRunning(readKeepAliveRunning());
+    setBatteryIgnored(readIgnoringBatteryOptimizations());
   }, []);
 
   useFocusEffect(useCallback(() => {
@@ -54,10 +68,10 @@ export default function AutoEntryScreen() {
     if (allowTap(key)) router.navigate(href);
   };
 
-  const onToggle = (next: boolean) => {
+  const setChannel = (key: string, next: boolean) => {
     const value = next ? '1' : '0';
     try {
-      setSetting(db, 'auto_entry_channel_notification', value);
+      setSetting(db, key, value);
       setSettingError('');
       bumpRevision();
     } catch (e) {
@@ -79,7 +93,28 @@ export default function AutoEntryScreen() {
     }
   };
 
+  const onRequestSms = () => {
+    requestSmsPermission()
+      .then((ok) => { setSmsGranted(ok); })
+      .catch(() => {});
+  };
+
+  const onOpenBattery = () => {
+    const opened = openBatteryOptimizationSettings();
+    if (!opened) {
+      Promise.resolve(Linking.openSettings()).catch(() => {});
+    }
+  };
+
+  const onOpenAutoStart = () => {
+    const opened = openAutoStartSettings();
+    if (!opened) {
+      Promise.resolve(Linking.openSettings()).catch(() => {});
+    }
+  };
+
   const statusText = !status.supported ? '当前环境不支持通知监听' : status.enabled ? '已开启' : '未开启';
+  const accessibilityOk = accessibilityEnabled && accessibilityConnected;
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -96,7 +131,7 @@ export default function AutoEntryScreen() {
         ) : null}
         <View style={styles.row}>
           <Text style={styles.label}>通知监听捕获</Text>
-          <Switch accessibilityLabel="通知监听捕获开关" value={view.enabled} onValueChange={onToggle} />
+          <Switch accessibilityLabel="通知监听捕获开关" value={view.enabled} onValueChange={(v) => setChannel('auto_entry_channel_notification', v)} />
         </View>
         {settingError ? <Text style={styles.error}>{settingError}</Text> : null}
         <Text style={styles.hint}>开启后自动识别微信支付、支付宝、银行 App 与常用消费类 App 的付款通知；解析与去重只在本机完成，不保存通知原文。</Text>
@@ -106,19 +141,72 @@ export default function AutoEntryScreen() {
         <Text style={styles.cardTitle}>无障碍读取</Text>
         <View style={styles.row}>
           <Text style={styles.label}>无障碍服务</Text>
-          <Text style={[styles.value, accessibilityEnabled ? styles.valueOk : styles.valueOff]}>
-            {accessibilityEnabled ? '无障碍已开启' : '无障碍未开启'}
+          <Text style={[styles.value, accessibilityOk ? styles.valueOk : styles.valueOff]}>
+            {accessibilityOk ? '无障碍已开启' : accessibilityEnabled ? '无障碍已断开' : '无障碍未开启'}
           </Text>
         </View>
-        {!accessibilityEnabled ? (
+        {!accessibilityOk ? (
           <Pressable accessibilityRole="button" accessibilityLabel="去开启无障碍" style={styles.primaryBtn} onPress={onOpenAccessibility}>
             <Text style={styles.primaryText}>去开启无障碍服务</Text>
           </Pressable>
         ) : null}
+        <View style={styles.row}>
+          <Text style={styles.label}>无障碍读取</Text>
+          <Switch accessibilityLabel="无障碍读取开关" value={view.accessibilityChannel} onValueChange={(v) => setChannel('auto_entry_channel_accessibility', v)} />
+        </View>
         <Text style={styles.hint}>通知内容被隐藏或未弹出时，读取微信/支付宝支付与退款页面文本兜底；只在本机内存解析，不保存原文。</Text>
       </View>
 
       <View style={styles.card}>
+        <Text style={styles.cardTitle}>银行短信</Text>
+        <View style={styles.row}>
+          <Text style={styles.label}>短信权限</Text>
+          <Text style={[styles.value, smsGranted ? styles.valueOk : styles.valueOff]}>
+            {smsGranted ? '短信已授权' : '短信未授权'}
+          </Text>
+        </View>
+        {!smsGranted ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="授权短信权限" style={styles.primaryBtn} onPress={onRequestSms}>
+            <Text style={styles.primaryText}>授权读取银行短信</Text>
+          </Pressable>
+        ) : null}
+        <View style={styles.row}>
+          <Text style={styles.label}>短信捕获</Text>
+          <Switch accessibilityLabel="短信捕获开关" value={view.smsChannel} onValueChange={(v) => setChannel('auto_entry_channel_sms', v)} />
+        </View>
+        <Text style={styles.hint}>只解析银行号段与银行签名短信；验证码、营销类短信直接忽略，不保存短信原文。</Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>后台保活</Text>
+        <View style={styles.row}>
+          <Text style={styles.label}>前台服务</Text>
+          <Text style={[styles.value, keepAliveRunning ? styles.valueOk : styles.valueOff]}>
+            {keepAliveRunning ? '保活运行中' : '保活未运行'}
+          </Text>
+        </View>
+        <View style={styles.row}>
+          <Text style={styles.label}>电池优化</Text>
+          <Text style={[styles.value, batteryIgnored ? styles.valueOk : styles.valueOff]}>
+            {batteryIgnored ? '已忽略电池优化' : '未忽略电池优化'}
+          </Text>
+        </View>
+        {!batteryIgnored ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="去设置电池优化" style={styles.primaryBtn} onPress={onOpenBattery}>
+            <Text style={styles.primaryText}>允许后台运行</Text>
+          </Pressable>
+        ) : null}
+        <Pressable accessibilityRole="button" accessibilityLabel="去设置自启动" style={styles.secondaryBtn} onPress={onOpenAutoStart}>
+          <Text style={styles.secondaryText}>设置自启动</Text>
+        </Pressable>
+        <Text style={styles.hint}>开启保活可降低监听服务被系统回收的概率；部分机型需在自启动管理里允许本应用。</Text>
+      </View>
+
+      <View style={styles.card}>
+        <Pressable accessibilityRole="button" accessibilityLabel="权限引导" android_ripple={{ color: colors.border }} style={styles.linkRow} onPress={() => go('/auto-entry-guide', '/auto-entry-guide')}>
+          <Text style={styles.label}>权限引导</Text>
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="待确认" android_ripple={{ color: colors.border }} style={styles.linkRow} onPress={() => go('/pending', '/pending')}>
           <Text style={styles.label}>{`待确认${view.pendingCount > 0 ? `（${view.pendingCount}）` : ''}`}</Text>
           <Text style={styles.chevron}>›</Text>
@@ -145,6 +233,8 @@ const styles = StyleSheet.create({
   valueOff: { color: colors.warning },
   primaryBtn: { paddingVertical: spacing.md, borderRadius: radius.full, backgroundColor: colors.primary, alignItems: 'center' },
   primaryText: { fontSize: 14, fontWeight: '600', color: '#FFFFFF' },
+  secondaryBtn: { paddingVertical: spacing.md, borderRadius: radius.full, backgroundColor: colors.bg, alignItems: 'center' },
+  secondaryText: { fontSize: 14, fontWeight: '600', color: colors.text },
   hint: { fontSize: 12, color: colors.textSecondary },
   error: { fontSize: 12, color: colors.danger },
   chevron: { fontSize: 20, color: colors.textSecondary },

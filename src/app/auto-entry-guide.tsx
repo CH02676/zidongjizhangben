@@ -1,0 +1,190 @@
+import { useCallback, useMemo, useState } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useDb } from '@/db/DbProvider';
+import { countPendingEntries } from '@/db/repositories/pendingEntries';
+import type { AppDb } from '@/db/types';
+import {
+  openAccessibilitySettings, openAutoStartSettings, openBatteryOptimizationSettings,
+  openNotificationListenerSettings, readAccessibilityConnected, readAccessibilityEnabled,
+  readAutoEntryStatus, readIgnoringBatteryOptimizations, readKeepAliveRunning,
+  readSmsPermission, requestSmsPermission, type AutoEntryStatus,
+} from '@/lib/auto-entry';
+import { useLedgerStore } from '@/stores/ledger';
+import { colors, radius, spacing } from '@/theme/tokens';
+
+export interface AutoEntryGuideView {
+  pendingCount: number;
+}
+
+/** 权限引导页视图读取。revision 必须被函数体真实读取，供 React Compiler 推导缓存依赖。 */
+export function loadAutoEntryGuideView(db: AppDb, revision: number): AutoEntryGuideView {
+  if (revision < 0) return { pendingCount: 0 };
+  return { pendingCount: countPendingEntries(db) };
+}
+
+function statusColor(ok: boolean): string {
+  return ok ? colors.income : colors.warning;
+}
+
+export default function AutoEntryGuideScreen() {
+  const db = useDb();
+  const router = useRouter();
+  const revision = useLedgerStore((s) => s.revision);
+  const [status, setStatus] = useState<AutoEntryStatus>(() => readAutoEntryStatus());
+  const [accessibilityEnabled, setAccessibilityEnabled] = useState(() => readAccessibilityEnabled());
+  const [accessibilityConnected, setAccessibilityConnected] = useState(() => readAccessibilityConnected());
+  const [smsGranted, setSmsGranted] = useState(() => readSmsPermission());
+  const [keepAliveRunning, setKeepAliveRunning] = useState(() => readKeepAliveRunning());
+  const [batteryIgnored, setBatteryIgnored] = useState(() => readIgnoringBatteryOptimizations());
+
+  const refreshStatus = useCallback(() => {
+    setStatus(readAutoEntryStatus());
+    setAccessibilityEnabled(readAccessibilityEnabled());
+    setAccessibilityConnected(readAccessibilityConnected());
+    setSmsGranted(readSmsPermission());
+    setKeepAliveRunning(readKeepAliveRunning());
+    setBatteryIgnored(readIgnoringBatteryOptimizations());
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    refreshStatus();
+  }, [refreshStatus]));
+
+  const view = useMemo(() => loadAutoEntryGuideView(db, revision), [db, revision]);
+
+  const openNotification = () => {
+    const opened = openNotificationListenerSettings();
+    if (!opened) Promise.resolve(Linking.openSettings()).catch(() => {});
+  };
+
+  const openAccessibility = () => {
+    const opened = openAccessibilitySettings();
+    if (!opened) Promise.resolve(Linking.openSettings()).catch(() => {});
+  };
+
+  const requestSms = () => {
+    requestSmsPermission()
+      .then((ok) => { setSmsGranted(ok); })
+      .catch(() => {});
+  };
+
+  const openBattery = () => {
+    const opened = openBatteryOptimizationSettings();
+    if (!opened) Promise.resolve(Linking.openSettings()).catch(() => {});
+  };
+
+  const openAutoStart = () => {
+    const opened = openAutoStartSettings();
+    if (!opened) Promise.resolve(Linking.openSettings()).catch(() => {});
+  };
+
+  const accessibilityOk = accessibilityEnabled && accessibilityConnected;
+  const keepAliveOk = keepAliveRunning && batteryIgnored;
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <View style={styles.card}>
+        <View style={styles.titleRow}>
+          <Text style={styles.stepNo}>1</Text>
+          <Text style={styles.cardTitle}>通知使用权</Text>
+          <Text style={[styles.badge, { color: statusColor(status.enabled) }]}>{status.enabled ? '已开启' : '未开启'}</Text>
+        </View>
+        <Text style={styles.desc}>记账本通过系统通知使用权识别微信、支付宝、银行 App 与常用消费类 App 的付款通知。</Text>
+        <Text style={styles.privacy}>隐私承诺：只在本机内存解析，不保存通知原文，不联网。</Text>
+        {!status.enabled ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="引导去开启通知" style={styles.primaryBtn} onPress={openNotification}>
+            <Text style={styles.primaryText}>去开启通知使用权</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.titleRow}>
+          <Text style={styles.stepNo}>2</Text>
+          <Text style={styles.cardTitle}>无障碍服务</Text>
+          <Text style={[styles.badge, { color: statusColor(accessibilityOk) }]}>{accessibilityOk ? '已开启' : '未开启'}</Text>
+        </View>
+        <Text style={styles.desc}>当通知内容被隐藏或没有弹出通知时，读取微信/支付宝支付与退款页面文本兜底；仅加载微信、支付宝。</Text>
+        <Text style={styles.privacy}>隐私承诺：只在本机内存解析，不写日志、不保存页面原文。</Text>
+        {!accessibilityOk ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="引导去开启无障碍" style={styles.primaryBtn} onPress={openAccessibility}>
+            <Text style={styles.primaryText}>去开启无障碍服务</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.titleRow}>
+          <Text style={styles.stepNo}>3</Text>
+          <Text style={styles.cardTitle}>银行短信</Text>
+          <Text style={[styles.badge, { color: statusColor(smsGranted) }]}>{smsGranted ? '已授权' : '未授权'}</Text>
+        </View>
+        <Text style={styles.desc}>读取银行扣款/入账短信作为备用通道；验证码、营销类短信会被直接忽略。</Text>
+        <Text style={styles.privacy}>隐私承诺：只转发并解析银行号段/银行签名短信，不保存短信原文。</Text>
+        {!smsGranted ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="引导授权短信" style={styles.primaryBtn} onPress={requestSms}>
+            <Text style={styles.primaryText}>授权读取银行短信</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.titleRow}>
+          <Text style={styles.stepNo}>4</Text>
+          <Text style={styles.cardTitle}>后台保活</Text>
+          <Text style={[styles.badge, { color: statusColor(keepAliveOk) }]}>{keepAliveOk ? '已开启' : '待设置'}</Text>
+        </View>
+        <Text style={styles.desc}>允许后台运行并关闭电池优化、允许自启动，降低监听服务被系统回收的概率。</Text>
+        <View style={styles.row}>
+          <Text style={styles.label}>前台服务</Text>
+          <Text style={[styles.value, { color: statusColor(keepAliveRunning) }]}>{keepAliveRunning ? '运行中' : '未运行'}</Text>
+        </View>
+        <View style={styles.row}>
+          <Text style={styles.label}>电池优化</Text>
+          <Text style={[styles.value, { color: statusColor(batteryIgnored) }]}>{batteryIgnored ? '已忽略' : '未忽略'}</Text>
+        </View>
+        {!batteryIgnored ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="引导去设置电池优化" style={styles.primaryBtn} onPress={openBattery}>
+            <Text style={styles.primaryText}>允许后台运行</Text>
+          </Pressable>
+        ) : null}
+        <Pressable accessibilityRole="button" accessibilityLabel="引导去设置自启动" style={styles.secondaryBtn} onPress={openAutoStart}>
+          <Text style={styles.secondaryText}>设置自启动</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.titleRow}>
+          <Text style={styles.stepNo}>5</Text>
+          <Text style={styles.cardTitle}>测试验证</Text>
+          <Text style={[styles.badge, { color: statusColor(view.pendingCount > 0) }]}>{`待确认 ${view.pendingCount} 条`}</Text>
+        </View>
+        <Text style={styles.desc}>用微信支付 1 分钱，回到本页查看待确认数量变化；也可以返回首页进入待确认列表核对。</Text>
+      </View>
+
+      <Pressable accessibilityRole="button" accessibilityLabel="完成引导" style={styles.secondaryBtn} onPress={() => router.back()}>
+        <Text style={styles.secondaryText}>完成</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  stepNo: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.primarySoft, color: colors.primary, fontSize: 12, fontWeight: '700', textAlign: 'center', lineHeight: 22 },
+  cardTitle: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.text },
+  badge: { fontSize: 13, fontWeight: '600' },
+  desc: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
+  privacy: { fontSize: 12, color: colors.textSecondary },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  label: { fontSize: 14, color: colors.text },
+  value: { fontSize: 13, fontWeight: '600' },
+  primaryBtn: { paddingVertical: spacing.md, borderRadius: radius.full, backgroundColor: colors.primary, alignItems: 'center' },
+  primaryText: { fontSize: 14, fontWeight: '600', color: '#FFFFFF' },
+  secondaryBtn: { paddingVertical: spacing.md, borderRadius: radius.full, backgroundColor: colors.card, alignItems: 'center' },
+  secondaryText: { fontSize: 14, fontWeight: '600', color: colors.text },
+});

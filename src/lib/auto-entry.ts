@@ -6,14 +6,16 @@ export type AutoEntryStatus = {
   loaded: boolean;
   supported: boolean;
   enabled: boolean;
+  connected?: boolean;
   error?: string;
 };
 
 interface AutoEntryNativeModule {
-  getAutoEntryStatus?: () => { supported: boolean; enabled: boolean };
+  getAutoEntryStatus?: () => { supported: boolean; enabled: boolean; connected?: boolean };
   drainAutoEntryNativeEvents?: () => NativeAutoEntryEvent[];
   openNotificationListenerSettings?: () => boolean;
   isAccessibilityEnabled?: () => boolean;
+  isAccessibilityConnected?: () => boolean;
   openAccessibilitySettings?: () => boolean;
   hasSmsPermission?: () => boolean;
   startKeepAlive?: () => boolean;
@@ -39,7 +41,9 @@ export function readAutoEntryStatus(): AutoEntryStatus {
   if (!mod.getAutoEntryStatus) return { loaded: true, supported: false, enabled: false, error: '原生模块缺少状态接口' };
   try {
     const status = mod.getAutoEntryStatus();
-    return { loaded: true, supported: status.supported, enabled: status.enabled };
+    const result: AutoEntryStatus = { loaded: true, supported: status.supported, enabled: status.enabled };
+    if (typeof status.connected === 'boolean') result.connected = status.connected;
+    return result;
   } catch (error) {
     return {
       loaded: true,
@@ -79,6 +83,17 @@ export function readAccessibilityEnabled(): boolean {
   if (!mod?.isAccessibilityEnabled) return false;
   try {
     return Boolean(mod.isAccessibilityEnabled());
+  } catch {
+    return false;
+  }
+}
+
+/** 无障碍服务当前是否实际连接（已授权但被系统解绑时为 false）。 */
+export function readAccessibilityConnected(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.isAccessibilityConnected) return false;
+  try {
+    return Boolean(mod.isAccessibilityConnected());
   } catch {
     return false;
   }

@@ -4,6 +4,7 @@ type MockState = {
   drain?: () => unknown;
   open?: () => boolean;
   accessibility?: () => boolean;
+  accessibilityConnected?: () => boolean;
   openAccessibility?: () => boolean;
   sms?: () => boolean;
   keepAlive?: () => boolean;
@@ -23,6 +24,7 @@ jest.mock('../modules/auto-entry', () => {
     drainAutoEntryNativeEvents: () => (mockState.drain ?? (() => []))(),
     openNotificationListenerSettings: () => (mockState.open ?? (() => true))(),
     isAccessibilityEnabled: () => (mockState.accessibility ?? (() => true))(),
+    isAccessibilityConnected: () => (mockState.accessibilityConnected ?? (() => true))(),
     openAccessibilitySettings: () => (mockState.openAccessibility ?? (() => true))(),
     hasSmsPermission: () => (mockState.sms ?? (() => true))(),
     startKeepAlive: () => (mockState.keepAlive ?? (() => true))(),
@@ -38,9 +40,9 @@ jest.mock('../modules/auto-entry', () => {
 import {
   drainAutoEntryEvents, openAccessibilitySettings, openAutoStartSettings,
   openBatteryOptimizationSettings, openNotificationListenerSettings,
-  readAccessibilityEnabled, readAutoEntryStatus, readIgnoringBatteryOptimizations,
-  readKeepAliveRunning, readSmsPermission, startKeepAlive, subscribeAutoEntryEvents,
-  type NativeAutoEntryEvent,
+  readAccessibilityConnected, readAccessibilityEnabled, readAutoEntryStatus,
+  readIgnoringBatteryOptimizations, readKeepAliveRunning, readSmsPermission,
+  startKeepAlive, subscribeAutoEntryEvents, type NativeAutoEntryEvent,
 } from '../src/lib/auto-entry';
 
 const event: NativeAutoEntryEvent = {
@@ -55,6 +57,7 @@ describe('auto-entry 原生桥', () => {
     delete mockState.drain;
     delete mockState.open;
     delete mockState.accessibility;
+    delete mockState.accessibilityConnected;
     delete mockState.openAccessibility;
     delete mockState.sms;
     delete mockState.keepAlive;
@@ -85,10 +88,13 @@ describe('auto-entry 原生桥', () => {
 
   it('readAccessibilityEnabled 与 openAccessibilitySettings 透传并安全降级', () => {
     expect(readAccessibilityEnabled()).toBe(true);
+    expect(readAccessibilityConnected()).toBe(true);
     expect(openAccessibilitySettings()).toBe(true);
     mockState.accessibility = () => { throw new Error('disabled'); };
+    mockState.accessibilityConnected = () => { throw new Error('boom'); };
     mockState.openAccessibility = () => false;
     expect(readAccessibilityEnabled()).toBe(false);
+    expect(readAccessibilityConnected()).toBe(false);
     expect(openAccessibilitySettings()).toBe(false);
   });
 

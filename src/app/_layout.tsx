@@ -25,6 +25,7 @@ export default function RootLayout() {
           <Stack.Screen name="auto-entry" options={{ presentation: 'modal', headerShown: true, title: '自动记账' }} />
           <Stack.Screen name="auto-rules" options={{ presentation: 'modal', headerShown: true, title: '规则管理' }} />
           <Stack.Screen name="auto-rule-edit" options={{ presentation: 'modal', headerShown: true, title: '编辑规则' }} />
+          <Stack.Screen name="auto-entry-guide" options={{ presentation: 'modal', headerShown: true, title: '权限引导' }} />
         </Stack>
       </DbProvider>
     </BootstrapGate>

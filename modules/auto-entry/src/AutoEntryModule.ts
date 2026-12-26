@@ -15,10 +15,11 @@ type AutoEntryModuleEvents = {
 };
 
 declare class AutoEntryModule extends NativeModule<AutoEntryModuleEvents> {
-  getStatus(): { supported: boolean; enabled: boolean };
+  getStatus(): { supported: boolean; enabled: boolean; connected?: boolean };
   drainEvents(): NativeAutoEntryEvent[];
   openNotificationListenerSettings(): boolean;
   isAccessibilityEnabled(): boolean;
+  isAccessibilityConnected(): boolean;
   openAccessibilitySettings(): boolean;
   hasSmsPermission(): boolean;
   startKeepAlive(): boolean;
@@ -30,7 +31,7 @@ declare class AutoEntryModule extends NativeModule<AutoEntryModuleEvents> {
 
 const AutoEntry = requireNativeModule<AutoEntryModule>('AutoEntry');
 
-export function getAutoEntryStatus(): { supported: boolean; enabled: boolean } {
+export function getAutoEntryStatus(): { supported: boolean; enabled: boolean; connected?: boolean } {
   return AutoEntry.getStatus();
 }
 
@@ -44,6 +45,10 @@ export function openNotificationListenerSettings(): boolean {
 
 export function isAccessibilityEnabled(): boolean {
   return AutoEntry.isAccessibilityEnabled();
+}
+
+export function isAccessibilityConnected(): boolean {
+  return AutoEntry.isAccessibilityConnected();
 }
 
 export function openAccessibilitySettings(): boolean {

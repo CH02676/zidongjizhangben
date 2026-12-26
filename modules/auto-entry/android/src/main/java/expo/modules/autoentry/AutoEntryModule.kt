@@ -73,7 +73,8 @@ class AutoEntryModule : Module() {
     Function("getStatus") {
       mapOf(
         "supported" to true,
-        "enabled" to AutoEntryNotificationListener.isListenerEnabled(this@AutoEntryModule.appContext.reactContext)
+        "enabled" to AutoEntryNotificationListener.isListenerEnabled(this@AutoEntryModule.appContext.reactContext),
+        "connected" to AutoEntryNotificationListener.connected
       )
     }
 
@@ -107,6 +108,10 @@ class AutoEntryModule : Module() {
       } else {
         context.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
       }
+    }
+
+    Function("isAccessibilityConnected") {
+      AutoEntryAccessibilityService.connected
     }
 
     Function("startKeepAlive") {

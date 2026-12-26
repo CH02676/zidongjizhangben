@@ -8,6 +8,7 @@ import { TransactionRow } from '@/components/TransactionRow';
 import { useDb } from '@/db/DbProvider';
 import { countPendingEntries } from '@/db/repositories/pendingEntries';
 import { getMonthSummary, listTransactionsByRange } from '@/db/repositories/transactions';
+import { readAccessibilityConnected, readAccessibilityEnabled, readAutoEntryStatus } from '@/lib/auto-entry';
 import type { AppDb, TransactionListItem } from '@/db/types';
 import { groupTransactionsByDay, type DayGroup } from '@/features/transactions/groupByDay';
 import { formatDayTitle, formatMonthTitle, monthKeyOf, monthRange, shiftMonth, toLocalIso } from '@/lib/date';
@@ -45,6 +46,13 @@ export function loadMonthView(db: AppDb, month: string, revision: number): Month
   };
 }
 
+function computeServiceDown(): boolean {
+  const listener = readAutoEntryStatus();
+  const listenerDown = listener.enabled && listener.connected === false;
+  const accessibilityDown = readAccessibilityEnabled() && !readAccessibilityConnected();
+  return listenerDown || accessibilityDown;
+}
+
 export default function BillHomeScreen() {
   const db = useDb();
   const router = useRouter();
@@ -53,11 +61,17 @@ export default function BillHomeScreen() {
   const revision = useLedgerStore((s) => s.revision);
   const bumpRevision = useLedgerStore((s) => s.bumpRevision);
   const [month, setMonth] = useState(() => monthKeyOf(toLocalIso(new Date())));
+  const [serviceDown, setServiceDown] = useState(() => computeServiceDown());
+
+  const refreshServiceStatus = useCallback(() => {
+    setServiceDown(computeServiceDown());
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
       bumpRevision();
-    }, [bumpRevision]),
+      refreshServiceStatus();
+    }, [bumpRevision, refreshServiceStatus]),
   );
 
   const { summary, sections, pendingCount } = useMemo(() => loadMonthView(db, month, revision), [db, month, revision]);
@@ -106,6 +120,17 @@ export default function BillHomeScreen() {
         </Pressable>
       ) : null}
 
+      {serviceDown ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="自动记账服务已断开"
+          style={styles.downBanner}
+          onPress={() => { if (allowTap('/auto-entry')) router.navigate('/auto-entry'); }}
+        >
+          <Text style={styles.downText}>自动记账服务已断开，点击恢复</Text>
+        </Pressable>
+      ) : null}
+
       <SectionList<TransactionListItem, Section>
         sections={sections}
         keyExtractor={(item) => item.id}
@@ -149,6 +174,8 @@ const styles = StyleSheet.create({
   pendingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger },
   pendingText: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text },
   pendingAction: { fontSize: 13, fontWeight: '600', color: colors.primary },
+  downBanner: { marginHorizontal: spacing.lg, marginBottom: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, backgroundColor: '#FFF4E5', borderRadius: radius.lg, borderWidth: 1, borderColor: colors.warning },
+  downText: { fontSize: 13, fontWeight: '600', color: colors.warning },
   listContent: { paddingBottom: 96 },
   emptyContainer: { flexGrow: 1, justifyContent: 'center' },
   dayHeader: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xs, backgroundColor: colors.bg },

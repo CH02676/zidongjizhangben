@@ -44,7 +44,22 @@ class AutoEntryAccessibilityService : AccessibilityService() {
     }
   }
 
+  override fun onServiceConnected() {
+    super.onServiceConnected()
+    connected = true
+  }
+
   override fun onInterrupt() {}
+
+  override fun onUnbind(intent: android.content.Intent?): Boolean {
+    connected = false
+    return super.onUnbind(intent)
+  }
+
+  override fun onDestroy() {
+    connected = false
+    super.onDestroy()
+  }
 
   private fun collectTexts(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int) {
     if (node == null || depth > 24 || out.size >= 80) return
@@ -59,6 +74,10 @@ class AutoEntryAccessibilityService : AccessibilityService() {
   }
 
   companion object {
+    @Volatile
+    var connected: Boolean = false
+      private set
+
     private const val SAME_TEXT_THROTTLE_MS = 15_000L
     private val PAYMENT_HINT_RE = Regex("支付成功|付款成功|已支付|支付凭证|收款到账|收款码到账|转账成功|还款成功|退款成功|已退款|已退回")
     private val AMOUNT_HINT_RE = Regex("[¥￥]\\s*[0-9]|[0-9][0-9,]*\\.[0-9]{1,2}\\s*元")

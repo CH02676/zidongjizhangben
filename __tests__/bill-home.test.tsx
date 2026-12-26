@@ -10,6 +10,15 @@ import { createTestDb } from './helpers/testDb';
 
 let mockFocusCallback: (() => void) | undefined;
 const mockNavigate = jest.fn();
+const mockReadStatus = jest.fn();
+const mockReadAccessibilityEnabled = jest.fn();
+const mockReadAccessibilityConnected = jest.fn();
+
+jest.mock('../src/lib/auto-entry', () => ({
+  readAutoEntryStatus: () => mockReadStatus(),
+  readAccessibilityEnabled: () => mockReadAccessibilityEnabled(),
+  readAccessibilityConnected: () => mockReadAccessibilityConnected(),
+}));
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), navigate: mockNavigate, back: jest.fn() }),
@@ -25,6 +34,9 @@ describe('账单首页', () => {
   beforeEach(() => {
     mockFocusCallback = undefined;
     mockNavigate.mockClear();
+    mockReadStatus.mockReset().mockReturnValue({ loaded: true, supported: true, enabled: false });
+    mockReadAccessibilityEnabled.mockReset().mockReturnValue(false);
+    mockReadAccessibilityConnected.mockReset().mockReturnValue(false);
   });
 
   it('有流水时按日分组渲染分类、备注与金额', async () => {
@@ -200,5 +212,32 @@ describe('账单首页', () => {
     const { db } = await createTestDb();
     await render(<DbProvider db={db}><BillHomeScreen /></DbProvider>);
     expect(screen.queryByText(/笔待确认/)).toBeNull();
+  });
+
+  it('通知监听已授权但断开时显示服务掉线条，点击恢复进入自动记账页', async () => {
+    const { db } = await createTestDb();
+    mockReadStatus.mockReturnValue({ loaded: true, supported: true, enabled: true, connected: false });
+    await render(<DbProvider db={db}><BillHomeScreen /></DbProvider>);
+    expect(screen.getByText('自动记账服务已断开，点击恢复')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('自动记账服务已断开'));
+    expect(mockNavigate).toHaveBeenCalledWith('/auto-entry');
+  });
+
+  it('无障碍已授权但未连接时也显示掉线条；服务正常时不显示', async () => {
+    const { db } = await createTestDb();
+    mockReadStatus.mockReturnValue({ loaded: true, supported: true, enabled: true, connected: true });
+    mockReadAccessibilityEnabled.mockReturnValue(true);
+    mockReadAccessibilityConnected.mockReturnValue(false);
+    await render(<DbProvider db={db}><BillHomeScreen /></DbProvider>);
+    expect(screen.getByText('自动记账服务已断开，点击恢复')).toBeTruthy();
+  });
+
+  it('通知与无障碍服务均已连接时不显示掉线条', async () => {
+    const { db } = await createTestDb();
+    mockReadStatus.mockReturnValue({ loaded: true, supported: true, enabled: true, connected: true });
+    mockReadAccessibilityEnabled.mockReturnValue(true);
+    mockReadAccessibilityConnected.mockReturnValue(true);
+    await render(<DbProvider db={db}><BillHomeScreen /></DbProvider>);
+    expect(screen.queryByText('自动记账服务已断开，点击恢复')).toBeNull();
   });
 });

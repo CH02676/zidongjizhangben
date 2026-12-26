@@ -42,28 +42,28 @@
 
 ## Task 3: 银行短信广播接收器
 
-- [ ] `AutoEntrySmsReceiver.kt`：`SMS_RECEIVED` 广播，读取 `pdus` 发件人与正文，仅银行短号/银行签名可交给 JS（其余直接丢弃，不转发）；通过 `AutoEntryEventBus` 以 `channel="sms"`、`packageName="sms"`、`title=""`、`text`、`sender` 发出；不写日志、不落盘。
-- [ ] Manifest 注册 receiver 与 `RECEIVE_SMS` 权限（`android:exported="true"` + `BROADCAST_SMS` 权限由系统持有）。
-- [ ] `NativeAutoEntryEvent` 增加 `sender?: string | null`；`events.ts` 透传 `sender`。
-- [ ] JS 侧 `hasSmsPermission` / `requestSmsPermission`（`PermissionsAndroid`）与 `auto_entry_channel_sms` 开关；`AutoEntryListener` 按渠道开关过滤。
-- [ ] 测试：短信事件转换、监听组件按渠道开关过滤。
-- [ ] 真机验证需运行时授权 RECEIVE_SMS。
+- [x] `AutoEntrySmsReceiver.kt`：`SMS_RECEIVED` 广播，读取 `pdus` 发件人与正文，仅银行短号/银行签名可交给 JS（其余直接丢弃，不转发）；通过 `AutoEntryEventBus` 以 `channel="sms"`、`packageName="sms"`、`title=""`、`text`、`sender` 发出；不写日志、不落盘。
+- [x] Manifest 注册 receiver 与 `RECEIVE_SMS` 权限（`android:exported="true"` + `BROADCAST_SMS` 权限由系统持有）。
+- [x] `NativeAutoEntryEvent` 增加 `sender?: string | null`；`events.ts` 透传 `sender`。
+- [x] JS 侧 `hasSmsPermission` / `requestSmsPermission`（`PermissionsAndroid`）与 `auto_entry_channel_sms` 开关；`AutoEntryListener` 按渠道开关过滤。
+- [x] 测试：短信事件转换、监听组件按渠道开关过滤。
+- [x] 真机验证需运行时授权 RECEIVE_SMS。
 
 ## Task 4: 保活（前台常驻服务 + 电池白名单/自启动入口）
 
-- [ ] `AutoEntryKeepAliveService.kt`：前台服务（常驻通知「记账本自动记账运行中」），`startForeground` 使用低优先级通知渠道；`START_STICKY`。
-- [ ] `AutoEntryBootReceiver.kt`：`BOOT_COMPLETED` 后启动前台服务（需要 `RECEIVE_BOOT_COMPLETED`）。
-- [ ] 模块接口：`startKeepAlive`、`isIgnoringBatteryOptimizations`、`openBatteryOptimizationSettings`、`openAutoStartSettings`（厂商 Intent 依次尝试，失败回退应用详情页）。
-- [ ] 根布局监听组件挂载时尝试启动保活服务（失败吞掉，不影响其它功能）。
-- [ ] 状态面板展示保活状态（电池优化白名单 / 服务运行中）。
-- [ ] 测试：JS 桥接安全降级测试；原生构建通过。
+- [x] `AutoEntryKeepAliveService.kt`：前台服务（常驻通知「记账本自动记账运行中」），`startForeground` 使用低优先级通知渠道；`START_STICKY`。
+- [x] `AutoEntryBootReceiver.kt`：`BOOT_COMPLETED` 后启动前台服务（需要 `RECEIVE_BOOT_COMPLETED`）。
+- [x] 模块接口：`startKeepAlive`、`isIgnoringBatteryOptimizations`、`openBatteryOptimizationSettings`、`openAutoStartSettings`（厂商 Intent 依次尝试，失败回退应用详情页）。
+- [x] 根布局监听组件挂载时尝试启动保活服务（失败吞掉，不影响其它功能）。
+- [x] 状态面板展示保活状态（电池优化白名单 / 服务运行中）。
+- [x] 测试：JS 桥接安全降级测试；原生构建通过。
 
 ## Task 5: 权限引导向导页与状态面板
 
-- [ ] 新增 `src/app/auto-entry-guide.tsx`：步骤卡片（通知使用权 → 无障碍 → 短信 → 保活 → 测试验证），每步显示当前状态 ✓/✗、一键跳转按钮、返回自动检测（`useFocusEffect` 刷新）；底部可跳过。
-- [ ] 自动记账状态页改为四项状态：通知监听、无障碍、短信、保活，各自 ✓/✗；提供「权限引导」入口；保留通知监听捕获开关与无障碍/短信通道开关。
-- [ ] 首页服务掉线提示条：当通知监听已授权但未连接、或无障碍已授权但未连接时显示黄色提示条「自动记账服务已断开，点击恢复」，点击进入自动记账页。
-- [ ] 测试：向导页状态与跳转、状态页四项状态、首页掉线提示条。
+- [x] 新增 `src/app/auto-entry-guide.tsx`：步骤卡片（通知使用权 → 无障碍 → 短信 → 保活 → 测试验证），每步显示当前状态 ✓/✗、一键跳转按钮、返回自动检测（`useFocusEffect` 刷新）；底部可跳过。
+- [x] 自动记账状态页改为四项状态：通知监听、无障碍、短信、保活，各自 ✓/✗；提供「权限引导」入口；保留通知监听捕获开关与无障碍/短信通道开关。
+- [x] 首页服务掉线提示条：当通知监听已授权但未连接、或无障碍已授权但未连接时显示黄色提示条「自动记账服务已断开，点击恢复」，点击进入自动记账页。
+- [x] 测试：向导页状态与跳转、状态页四项状态、首页掉线提示条。
 
 ## Task 6: 全量验证与文档
 
