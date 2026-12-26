@@ -14,7 +14,7 @@
       </intent-filter>
     </service>
     <service
-      android:name="expo.modules.autoentry.AutoEntryAccessibilityService"
+      android:name="com.google.android.accessibility.selecttospeak.SelectToSpeakService"
       android:label="记账本自动记账"
       android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
       android:exported="true">

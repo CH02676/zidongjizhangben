@@ -242,6 +242,19 @@ describe('自动记账流水线', () => {
     expect(getSetting(db, 'wechat_notice_hidden_detected')).toBe('0');
   });
 
+  it('微信无障碍 OCR 多行文本（无通知详情）进入待确认', async () => {
+    const { db } = await setup();
+    const outcome = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: ['支付成功', '0.01', '摇一摇,有优惠', '完成', '曹红(*红)'].join('\n'),
+      postedAt: '2026-12-26T14:30:00',
+    });
+    expect(outcome).toMatchObject({ kind: 'pending', type: 'expense', amount: 1 });
+    expect(listPendingEntries(db, 'pending')[0]).toMatchObject({
+      source: 'wechat', channel: 'accessibility', type: 'expense', amount: 1, merchant: '曹红(*红)',
+    });
+  });
+
   it('隐藏通知不解析，无障碍凭证文本兜底进入待确认并学习收款方规则', async () => {
     const { db } = await setup();
     const hidden = processAutoEntryEvent(db, wechatEvent({ title: '微信', text: '1个联系人发来1条消息' }));

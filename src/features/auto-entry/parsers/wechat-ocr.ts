@@ -1,0 +1,117 @@
+import type { ParsedCandidate, ParserInput } from '../types';
+import {
+  buildCandidate, classifyDirection, cleanMerchant, extractAmountToCents, extractByPatterns,
+  extractExternalId, normalizeText,
+} from './common';
+
+const OCR_BLOCKED_RE = /(请输入支付密码|输入密码|确认支付|确认付款|支付失败|付款失败|转账失败|交易失败|交易关闭|待支付|等待付款|加载中|正在加载)/;
+const OCR_OUTCOME_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|转账成功|已转账|已退回|已退还|退款|收款到账|已收款|收款成功|已收钱|到账|入账|收入)/;
+const LINE_AMOUNT_EXCLUDED_RE = /(优惠|立减|抵扣|红包|积分|返现|代金券|原价)/;
+const LINE_AMOUNT_PREFERRED_RE = /(实付|支付金额|付款金额|转账金额|交易金额)/;
+const BARE_AMOUNT_LINE_RE = /^[¥￥\-−–－﹣—~≈]*\s*([0-9][0-9,]*\.[0-9]{2})\s*$/;
+
+const OCR_MERCHANT_PATTERNS: RegExp[] = [
+  /(?:商户(?:名称|全称)|收款方(?:名称|全称))[:：\s]+([^，,。;；\s]+)/,
+  /商户(?:名称)?[:：]\s*([^，,。;；\s]+)/,
+  /收款方(?:[:：]\s*|\s+)([^，,。;；\s]+)/,
+  /向(.+?)(?:付款|转账|支付)/,
+  /付款给(.+?)(?:[，,。;；\s¥￥]|$)/,
+  /转账给(.+?)(?:[，,。;；\s¥￥]|$)/,
+  /在(.+?)(?:消费|支付|付款)/,
+  /([^你对\s]{1,20})已(?:收款|收钱)/,
+  /来自(.+?)的(?:付款|转账|红包)/,
+  /收到(.+?)的(?:付款|转账|红包)/,
+];
+
+const OCR_CHROME_WORDS = [
+  '交易详情', '账单详情', '全部账单', '小程序', '喜欢', '优惠', '会员', '服务', '支付分',
+  '团购', '外卖', '便宜', '查看', '订单', '扣费', '退款', '商品', '商户', '收单机构',
+  '支付方式', '支付时间', '当前状态', '交易单号', '商户单号', '交易服务', '对订单有疑惑',
+  '发起群收款', '电子凭证', '在此商户的交易', '管理扣费服务', '更多', '摇一摇', '完成',
+  '联系人', '现在', '正在加载', '加载中', '收单', '备注', '实付', '金额',
+];
+const GENERIC_MERCHANTS = new Set(['微信', '微信支付', '微信收款助手', '支付宝', '云闪付', '服务通知', '自动记账']);
+
+function lineAmounts(line: string): number[] {
+  const values: number[] = [];
+  const currencyAmount = extractAmountToCents(line);
+  if (currencyAmount !== null) values.push(currencyAmount);
+  const bare = BARE_AMOUNT_LINE_RE.exec(line.trim());
+  if (bare?.[1]) {
+    const cents = extractAmountToCents(`¥${bare[1]}`);
+    if (cents !== null) values.push(cents);
+  }
+  return values;
+}
+
+function extractOcrAmount(lines: string[], text: string): number | null {
+  const found: { lineIndex: number; cents: number }[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (LINE_AMOUNT_EXCLUDED_RE.test(line)) continue;
+    for (const cents of lineAmounts(line)) found.push({ lineIndex: index, cents });
+  }
+  if (found.length === 0) return extractAmountToCents(text);
+  const distinct = new Set(found.map((item) => item.cents));
+  if (distinct.size === 1) return found[0].cents;
+  const preferredIndexes = new Set<number>();
+  lines.forEach((line, index) => {
+    if (LINE_AMOUNT_PREFERRED_RE.test(line)) preferredIndexes.add(index);
+  });
+  const preferred = found
+    .filter((item) => preferredIndexes.has(item.lineIndex) || preferredIndexes.has(item.lineIndex - 1) || preferredIndexes.has(item.lineIndex + 1))
+    .map((item) => item.cents);
+  const preferredDistinct = new Set(preferred);
+  if (preferredDistinct.size === 1) return preferred[0];
+  return null;
+}
+
+function isOcrMerchantCandidate(candidate: string): boolean {
+  const value = candidate.trim();
+  if (!value || value.length > 30) return false;
+  if (!/[\p{L}]/u.test(value)) return false;
+  if (/^(?:\d{4}年|\d{1,2}:\d{2})/.test(value)) return false;
+  if (OCR_CHROME_WORDS.some((word) => value.includes(word))) return false;
+  const normalized = value.toLowerCase().replace(/[\s·•:：()（）]/g, '');
+  if (GENERIC_MERCHANTS.has(normalized)) return false;
+  if (/(支付成功|付款成功|交易成功|转账成功|已支付|收款方|收款商户)/.test(value)) return false;
+  return true;
+}
+
+function extractOcrMerchant(lines: string[], amountCents: number): string | null {
+  const amountIndex = lines.findIndex((line) => lineAmounts(line).includes(amountCents));
+  if (amountIndex < 0) return null;
+  for (let i = amountIndex - 1; i >= Math.max(0, amountIndex - 16); i -= 1) {
+    if (isOcrMerchantCandidate(lines[i])) return cleanMerchant(lines[i]);
+  }
+  for (let i = amountIndex + 1; i < Math.min(lines.length, amountIndex + 4); i += 1) {
+    if (isOcrMerchantCandidate(lines[i])) return cleanMerchant(lines[i]);
+  }
+  return null;
+}
+
+function extractLongNumericId(lines: string[]): string | null {
+  for (const line of lines) {
+    const match = /(?<!\d)(\d{16,64})(?!\d)/.exec(line);
+    if (match?.[1]) return match[1];
+  }
+  return null;
+}
+
+/** 解析微信支付成功页 / 交易详情页的截屏 OCR 多行文本（不依赖通知内容）。 */
+export function parseWechatOcrEvent(input: ParserInput): ParsedCandidate | null {
+  const text = normalizeText(input.text);
+  if (!text) return null;
+  const lines = input.text.split(/\r?\n/).map(normalizeText).filter(Boolean);
+  if (OCR_BLOCKED_RE.test(text)) return null;
+  const cueExpense = /摇一摇/.test(text) && /完成/.test(text) && !/(收款|到账|退款)/.test(text);
+  if (!OCR_OUTCOME_RE.test(text) && !cueExpense) return null;
+  const amount = extractOcrAmount(lines, text);
+  if (amount === null) return null;
+  let direction = classifyDirection(text);
+  if (direction === 'unknown' && cueExpense) direction = 'expense';
+  if (direction === 'unknown' || direction === 'pending') return null;
+  const merchant = extractByPatterns(text, OCR_MERCHANT_PATTERNS) ?? extractOcrMerchant(lines, amount);
+  const externalId = extractExternalId(text) ?? extractLongNumericId(lines);
+  return buildCandidate({ direction, amount, merchant, externalId, text });
+}

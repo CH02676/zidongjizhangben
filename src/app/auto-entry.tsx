@@ -152,7 +152,7 @@ export default function AutoEntryScreen() {
           </Text>
         </View>
         <Text style={styles.hint}>
-          {`微信关闭「通知显示消息详情」时，付款通知只显示“1个联系人发来1条消息”，无法识别金额，自动记账会失效（当前微信版本不提供无障碍界面节点）。请打开微信：${WECHAT_NOTICE_GUIDE_PATH}，开启「通知显示消息详情」。`}
+          {`微信关闭「通知显示消息详情」时，付款通知只显示“1个联系人发来1条消息”，无法从通知识别金额。保持开启最稳妥；关闭时打开微信支付成功页或账单详情页，会尝试在本机内存截屏识别补记（截屏识别后立即回收，不保存截图与原文）。开启路径：${WECHAT_NOTICE_GUIDE_PATH}。`}
         </Text>
         <Pressable accessibilityRole="button" accessibilityLabel="打开微信设置" style={styles.primaryBtn} onPress={onOpenWechat}>
           <Text style={styles.primaryText}>打开微信</Text>

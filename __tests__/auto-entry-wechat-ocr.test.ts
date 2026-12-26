@@ -1,0 +1,79 @@
+import { parseAutoEntryEvent } from '../src/features/auto-entry/parsers/index';
+
+function parseWechatOcr(lines: string[], postedAt = '2026-12-26T12:00:00') {
+  return parseAutoEntryEvent({
+    channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+    text: lines.join('\n'), postedAt,
+  }, 'wechat');
+}
+
+describe('微信界面 / OCR 多行文本解析', () => {
+  it('支付成功页裸金额与邻近商户（通知横幅遮挡支付成功时用摇一摇+完成兜底）', () => {
+    expect(parseWechatOcr(['支付成功', '0.01', '摇一摇,有优惠', '完成', '曹红(*红)'])).toMatchObject({
+      type: 'expense', amount: 1, merchant: '曹红(*红)',
+    });
+    expect(parseWechatOcr([
+      '12:52', '微信·现在掌', '1个联系人发来1条消息', '35.7', 'KB/S',
+      '曹红(*红)', '0.01', '摇一摇,有优惠', '完成', 'l|92)',
+    ])).toMatchObject({ type: 'expense', amount: 1, merchant: '曹红(*红)' });
+  });
+
+  it('微信交易详情/账单详情页：负号金额、商户、交易单号', () => {
+    const meituan = [
+      '服务', '会员', '交易详情', '美团', '-11.00', '美团',
+      '当前状态', '支付成功', '支付时间', '2026年12月25日 18:26:06',
+      '商品', '潮味鲜·潮汕猪杂汤粉（长征西店）-美团App-26122511200700001302535757728081',
+      '收单机构', '北京钱袋宝支付技术有限公司', '支付方式', '零钱通',
+      '交易单号', '450000238202612255890895525',
+      '商户单号', '20261225182547U80491529053127142',
+      '交易服务', '对订单有疑惑', '发起群收款',
+    ];
+    expect(parseWechatOcr(meituan)).toEqual({
+      type: 'expense', amount: 1100, merchant: '美团', externalId: '450000238202612255890895525', categoryHint: null,
+    });
+
+    const didi = [
+      '滴滴出行', '喜欢', '等323万+人喜欢', '小程序', '更多优惠', '服务', '会员', '交易详情',
+      '-14.40', '滴滴出行', '当前状态', '支付成功', '支付时间', '2026年12月25日 09:18:47',
+      '商品', '特惠快车打车-吴师傅-12月25日行程', '商户全称', '滴滴出行科技有限公司',
+      '收单机构', '财付通支付科技有限公司', '支付方式', '零钱通',
+      '交易单号', '4500000629202612257289047733', '商户单号', '212_202612254197189901878531',
+    ];
+    expect(parseWechatOcr(didi)).toMatchObject({
+      type: 'expense', amount: 1440, merchant: '滴滴出行科技有限公司', externalId: '4500000629202612257289047733',
+    });
+
+    const emDash = meituan.map((line) => (line === '-11.00' ? '—11.00' : line));
+    expect(parseWechatOcr(emDash)).toMatchObject({ amount: 1100 });
+  });
+
+  it('二维码付款账单详情解析金额/商户/单号（支持无「当前状态」标签）', () => {
+    const lines = [
+      '全部账单', '扫二维码付款-给曹红', '0.01', '当前状态', '支付成功',
+      '收款方备注', '二维码收款', '支付方式', '零钱',
+      '支付时间', '2026年12月26日 13:49:20',
+      '交易单号', '10001073012026122600160426673187',
+    ];
+    expect(parseWechatOcr(lines)).toMatchObject({
+      type: 'expense', amount: 1, merchant: '扫二维码付款-给曹红', externalId: '10001073012026122600160426673187',
+    });
+    const noStatus = lines.filter((line) => line !== '当前状态');
+    expect(parseWechatOcr(noStatus)).toMatchObject({ amount: 1 });
+  });
+
+  it('支付凭证页保持兼容，退款按收入/退款处理', () => {
+    expect(parseWechatOcr(['微信支付凭证', '¥ 0.01', '收款方', '曹红', '交易状态', '支付成功，对方已收款', '查看账单详情'])).toMatchObject({
+      type: 'expense', amount: 1, merchant: '曹红',
+    });
+    expect(parseWechatOcr(['退款成功', '¥19.90', '已退回零钱'])).toMatchObject({ type: 'refund', amount: 1990, categoryHint: '退款' });
+  });
+
+  it('确认支付/密码/失败/待支付页面与多金额页面不入账', () => {
+    expect(parseWechatOcr(['付款给个人', '曹红(*红)', '金额', '¥0.01', '添加备注', '付款', '微信支付'])).toBeNull();
+    expect(parseWechatOcr(['支付成功', '确认付款', '¥0.01'])).toBeNull();
+    expect(parseWechatOcr(['支付成功', '请输入支付密码', '¥0.01'])).toBeNull();
+    expect(parseWechatOcr(['支付失败', '¥0.01'])).toBeNull();
+    expect(parseWechatOcr(['待支付', '¥0.01'])).toBeNull();
+    expect(parseWechatOcr(['支付成功', '¥28.50', '¥30.00'])).toBeNull();
+  });
+});

@@ -1,0 +1,384 @@
+package com.google.android.accessibility.selecttospeak
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityService.ScreenshotResult
+import android.accessibilityservice.AccessibilityService.TakeScreenshotCallback
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.Display
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import expo.modules.autoentry.AutoEntryEventBus
+import expo.modules.autoentry.AutoEntryPackages
+
+/**
+ * 无障碍读取微信/支付宝界面文本：
+ * - 支付宝与可暴露节点的微信页面：沿用读取节点文本的方式；
+ * - 微信不暴露节点（如 8.0.80）：在非聊天/主界面时用本机截屏 + ML Kit 中文 OCR 兜底读取，截屏只在内存处理并立即回收；
+ * - 不写日志、不保存界面原文与截图，只把识别到的文本交给 JS 解析后落库金额/商户/单号。
+ */
+class SelectToSpeakService : AccessibilityService() {
+  private val handler = Handler(Looper.getMainLooper())
+  private val pendingOcr = Runnable { inspectWechatWithOcr() }
+
+  private var lastSignature: String = ""
+  private var lastEmitAt: Long = 0L
+  private var lastWindowId: Int = 0
+
+  private var lastWechatWindowClass: String? = null
+  private var lastNonLauncherWindowClass: String? = null
+  private var lastNonLauncherWindowAt: Long = 0L
+  private var lastWindowStateEventAt: Long = 0L
+  private var eventGeneration: Long = 0L
+  private var followUpGeneration: Long = Long.MIN_VALUE
+
+  private var recognizer: TextRecognizer? = null
+  private var ocrInFlight = false
+  private var lastOcrRequestAt: Long = 0L
+  private var ocrAttempts = 0
+
+  override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+    if (event == null) return
+    try {
+      val pkg = event.packageName?.toString() ?: return
+      if (pkg != AutoEntryPackages.WECHAT && pkg != AutoEntryPackages.ALIPAY) return
+      if (pkg == AutoEntryPackages.ALIPAY) {
+        val text = collectVisibleText(pkg)
+        if (text.isNotEmpty()) emitNodeText(pkg, text, event.windowId)
+        return
+      }
+      handleWechatEvent(event, pkg)
+    } catch (_: Throwable) {
+      // 单个界面事件解析异常不影响无障碍服务
+    }
+  }
+
+  /** 支付宝以及能读到节点的微信页面：沿用原有的节点文本读取与过滤。 */
+  private fun emitNodeText(pkg: String, text: String, windowId: Int) {
+    if (text.length > 600) return
+    if (!PAYMENT_HINT_RE.containsMatchIn(text)) return
+    if (!AMOUNT_HINT_RE.containsMatchIn(text)) return
+    emitEvent(pkg, text, windowId)
+  }
+
+  private fun emitEvent(pkg: String, text: String, windowId: Int) {
+    val now = System.currentTimeMillis()
+    val signature = "$pkg|$text"
+    if (signature == lastSignature && now - lastEmitAt < SAME_TEXT_THROTTLE_MS) return
+    lastSignature = signature
+    lastEmitAt = now
+    lastWindowId = windowId
+    AutoEntryEventBus.emit(
+      mapOf(
+        "channel" to "accessibility",
+        "packageName" to pkg,
+        "title" to "",
+        "text" to text,
+        "postedAt" to now.toDouble(),
+        "key" to windowId.toString()
+      )
+    )
+  }
+
+  private fun handleWechatEvent(event: AccessibilityEvent, pkg: String) {
+    trackWechatWindowClass(event)
+    eventGeneration += 1
+    ocrAttempts = 0
+    lastWindowId = event.windowId
+    val text = collectVisibleText(pkg)
+    if (text.isNotEmpty()) {
+      emitNodeText(pkg, text, event.windowId)
+      return
+    }
+    // 微信页面节点为空：等页面稳定后尝试截屏 OCR（仅微信、且不在聊天/主界面等页面）
+    handler.removeCallbacks(pendingOcr)
+    handler.postDelayed(pendingOcr, PAGE_SETTLE_DELAY_MS)
+  }
+
+  private fun trackWechatWindowClass(event: AccessibilityEvent) {
+    if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+    val className = event.className?.toString()?.takeIf { it.isNotBlank() } ?: return
+    val now = SystemClock.uptimeMillis()
+    if (className.contains("LauncherUI", ignoreCase = true)) {
+      // 微信打开小程序/插件页时会紧接着补发一条 LauncherUI 窗口事件；短时间内已有非 Launcher 窗口时忽略它。
+      val recentOtherWindow = lastNonLauncherWindowClass != null &&
+        now - lastNonLauncherWindowAt < WINDOW_HANDOFF_MS
+      if (!recentOtherWindow) lastWechatWindowClass = className
+    } else {
+      lastWechatWindowClass = className
+      lastNonLauncherWindowClass = className
+      lastNonLauncherWindowAt = now
+    }
+    lastWindowStateEventAt = now
+  }
+
+  private fun shouldSkipWechatOcr(): Boolean {
+    val windowClass = lastWechatWindowClass ?: return false
+    return SKIP_OCR_CLASS_MARKERS.any { windowClass.contains(it, ignoreCase = true) }
+  }
+
+  private fun collectVisibleText(pkg: String): String {
+    val texts = ArrayList<String>()
+    val activeRoot = rootInActiveWindow
+    if (activeRoot != null && activeRoot.packageName?.toString() == pkg) {
+      collectTexts(activeRoot, texts, 0)
+    }
+    try {
+      val wins = windows
+      if (wins != null) {
+        for (w in wins) {
+          val r = w.root ?: continue
+          if (r.packageName?.toString() != pkg) continue
+          if (activeRoot != null && r === activeRoot) continue
+          collectTexts(r, texts, 0)
+        }
+      }
+    } catch (_: Throwable) {
+    }
+    return texts.joinToString(" ").replace(Regex("\\s+"), " ").trim()
+  }
+
+  private fun inspectWechatWithOcr() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    if (ocrInFlight || shouldSkipWechatOcr()) return
+    val rootPkg = rootInActiveWindow?.packageName?.toString()
+    if (rootPkg != AutoEntryPackages.WECHAT) return
+
+    val now = SystemClock.uptimeMillis()
+    val wait = lastOcrRequestAt + OCR_MIN_INTERVAL_MS - now
+    if (wait > 0) {
+      if (ocrAttempts < MAX_OCR_RETRIES) {
+        ocrAttempts += 1
+        scheduleOcr(wait)
+      }
+      return
+    }
+
+    lastOcrRequestAt = now
+    ocrInFlight = true
+    val generation = eventGeneration
+    try {
+      takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+        override fun onSuccess(screenshotResult: ScreenshotResult) {
+          handleScreenshot(screenshotResult, generation)
+        }
+
+        override fun onFailure(errorCode: Int) {
+          finishOcrAttempt()
+        }
+      })
+    } catch (_: Throwable) {
+      finishOcrAttempt()
+    }
+  }
+
+  private fun scheduleOcr(delayMs: Long) {
+    handler.removeCallbacks(pendingOcr)
+    handler.postDelayed(pendingOcr, delayMs)
+  }
+
+  private fun finishOcrAttempt() {
+    ocrInFlight = false
+    if (ocrAttempts >= MAX_OCR_RETRIES) return
+    ocrAttempts += 1
+    scheduleOcr(OCR_RETRY_DELAY_MS)
+  }
+
+  private fun handleScreenshot(result: ScreenshotResult, generation: Long) {
+    val buffer = result.hardwareBuffer
+    if (buffer == null) {
+      finishOcrAttempt()
+      return
+    }
+    val hardware = try {
+      Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+    } catch (_: Throwable) {
+      null
+    } finally {
+      buffer.close()
+    }
+    if (hardware == null) {
+      finishOcrAttempt()
+      return
+    }
+    val software = try {
+      hardware.copy(Bitmap.Config.ARGB_8888, false)
+    } catch (_: Throwable) {
+      null
+    } finally {
+      hardware.recycle()
+    }
+    if (software == null) {
+      finishOcrAttempt()
+      return
+    }
+    val scaled = if (software.width > OCR_MAX_WIDTH) {
+      val targetHeight = (software.height * OCR_MAX_WIDTH / software.width).coerceAtLeast(1)
+      val resized = try {
+        Bitmap.createScaledBitmap(software, OCR_MAX_WIDTH, targetHeight, true)
+      } catch (_: Throwable) {
+        null
+      }
+      software.recycle()
+      if (resized == null) {
+        finishOcrAttempt()
+        return
+      }
+      resized
+    } else {
+      software
+    }
+    runOcr(scaled, generation)
+  }
+
+  private fun runOcr(bitmap: Bitmap, generation: Long) {
+    val client = recognizer ?: TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
+      .also { recognizer = it }
+    try {
+      client.process(InputImage.fromBitmap(bitmap, 0))
+        .addOnSuccessListener { result ->
+          if (!bitmap.isRecycled) bitmap.recycle()
+          ocrInFlight = false
+          val currentPkg = rootInActiveWindow?.packageName?.toString()
+          if (currentPkg != AutoEntryPackages.WECHAT) return@addOnSuccessListener
+          val lines = result.textBlocks
+            .flatMap { it.lines }
+            .map { it.text.trim() }
+            .filter { it.isNotEmpty() }
+          var matched = false
+          if (lines.isNotEmpty()) matched = processWechatOcrText(lines)
+          val loading = lines.isEmpty() || lines.any { it.contains("加载中") || it.contains("正在加载") }
+          val now = SystemClock.uptimeMillis()
+          val recentWindowChange = now - lastWindowStateEventAt < RECENT_WINDOW_CHANGE_MS
+          if ((loading || eventGeneration != generation || (recentWindowChange && !matched)) &&
+            followUpGeneration != generation &&
+            ocrAttempts < MAX_OCR_RETRIES
+          ) {
+            followUpGeneration = generation
+            ocrAttempts += 1
+            scheduleOcr(OCR_FOLLOW_UP_DELAY_MS)
+          }
+        }
+        .addOnFailureListener {
+          if (!bitmap.isRecycled) bitmap.recycle()
+          finishOcrAttempt()
+        }
+    } catch (_: Throwable) {
+      if (!bitmap.isRecycled) bitmap.recycle()
+      finishOcrAttempt()
+    }
+  }
+
+  private fun processWechatOcrText(lines: List<String>): Boolean {
+    val text = lines.joinToString("\n").take(MAX_OCR_TEXT_LENGTH)
+    val compact = text.filterNot { it.isWhitespace() }
+    if (OCR_BLOCKED_RE.containsMatchIn(compact)) return false
+    val successHint = OCR_PAYMENT_HINT_RE.containsMatchIn(compact)
+    val resultPageCue = compact.contains("摇一摇") && compact.contains("完成") &&
+      !compact.contains("收款") && !compact.contains("到账") && !compact.contains("退款")
+    if (!successHint && !resultPageCue) return false
+    if (!hasOcrAmountHint(text)) return false
+    val now = System.currentTimeMillis()
+    val signature = "ocr|$text"
+    if (signature == lastSignature && now - lastEmitAt < SAME_TEXT_THROTTLE_MS) return false
+    lastSignature = signature
+    lastEmitAt = now
+    AutoEntryEventBus.emit(
+      mapOf(
+        "channel" to "accessibility",
+        "packageName" to AutoEntryPackages.WECHAT,
+        "title" to "",
+        "text" to text,
+        "postedAt" to now.toDouble(),
+        "key" to "ocr-$lastWindowId"
+      )
+    )
+    return true
+  }
+
+  private fun hasOcrAmountHint(text: String): Boolean {
+    if (AMOUNT_HINT_RE.containsMatchIn(text)) return true
+    return OCR_BARE_AMOUNT_RE.containsMatchIn(text)
+  }
+
+  private fun collectTexts(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int) {
+    if (node == null || depth > 24 || out.size >= 80) return
+    val text = node.text?.toString()?.trim()
+    if (!text.isNullOrEmpty()) out.add(text)
+    val desc = node.contentDescription?.toString()?.trim()
+    if (!desc.isNullOrEmpty() && desc != text) out.add(desc)
+    val count = node.childCount
+    for (i in 0 until count) {
+      collectTexts(node.getChild(i), out, depth + 1)
+    }
+  }
+
+  override fun onServiceConnected() {
+    super.onServiceConnected()
+    connected = true
+  }
+
+  override fun onInterrupt() {}
+
+  override fun onUnbind(intent: android.content.Intent?): Boolean {
+    connected = false
+    return super.onUnbind(intent)
+  }
+
+  override fun onDestroy() {
+    connected = false
+    handler.removeCallbacks(pendingOcr)
+    recognizer?.close()
+    recognizer = null
+    super.onDestroy()
+  }
+
+  companion object {
+    @Volatile
+    var connected: Boolean = false
+      private set
+
+    private const val SAME_TEXT_THROTTLE_MS = 15_000L
+    private const val PAGE_SETTLE_DELAY_MS = 350L
+    private const val OCR_MIN_INTERVAL_MS = 1_200L
+    private const val OCR_RETRY_DELAY_MS = 700L
+    private const val OCR_FOLLOW_UP_DELAY_MS = 800L
+    private const val RECENT_WINDOW_CHANGE_MS = 2_500L
+    private const val WINDOW_HANDOFF_MS = 600L
+    private const val MAX_OCR_RETRIES = 3
+    private const val OCR_MAX_WIDTH = 900
+    private const val MAX_OCR_TEXT_LENGTH = 1200
+
+    private val PAYMENT_HINT_RE = Regex("支付成功|付款成功|已支付|支付凭证|收款到账|收款码到账|转账成功|还款成功|退款成功|已退款|已退回")
+    private val AMOUNT_HINT_RE = Regex("[¥￥]\\s*[0-9]|[0-9][0-9,]*\\.[0-9]{1,2}\\s*元")
+    private val OCR_BARE_AMOUNT_RE = Regex("(?m)^\\s*[¥￥\\-−–－﹣—~≈]*\\s*[0-9][0-9,]*\\.[0-9]{2}\\s*$")
+    private val OCR_PAYMENT_HINT_RE = Regex("支付成功|付款成功|交易成功|转账成功|已支付|已付款|已扣款|支付凭证|收款到账|收款码到账|还款成功|退款成功|已退款|已退回")
+    private val OCR_BLOCKED_RE = Regex("请输入支付密码|输入密码|确认支付|确认付款|支付失败|付款失败|转账失败|交易失败|交易关闭|待支付|等待付款|加载中|正在加载")
+    private val SKIP_OCR_CLASS_MARKERS = listOf(
+      "LauncherUI",
+      "TmplWebView",
+      "brandservice",
+      "BaseScanUI",
+      "AlbumPreviewUI",
+      "Gallery",
+    )
+
+    /** 读取系统无障碍白名单，判断本应用的无障碍服务是否已开启。 */
+    fun isServiceEnabled(context: Context?): Boolean {
+      if (context == null) return false
+      val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+      val component = ComponentName(context, SelectToSpeakService::class.java)
+      return enabled.split(":").any { ComponentName.unflattenFromString(it) == component }
+    }
+  }
+}

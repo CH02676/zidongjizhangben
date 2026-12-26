@@ -117,9 +117,9 @@ export default function AutoEntryGuideScreen() {
           </Text>
         </View>
         <Text style={styles.desc}>
-          {`微信关闭「通知显示消息详情」时，付款通知只显示“1个联系人发来1条消息”，无法识别金额，自动记账会失效。此开关在微信内部，请打开微信：${WECHAT_NOTICE_GUIDE_PATH}，开启「通知显示消息详情」。`}
+          {`微信关闭「通知显示消息详情」时，付款通知只显示“1个联系人发来1条消息”，无法从通知识别金额。保持开启最稳妥；关闭时打开支付成功页或账单详情页也会尝试界面识别补记。开启路径：${WECHAT_NOTICE_GUIDE_PATH}。`}
         </Text>
-        <Text style={styles.privacy}>隐私承诺：只在本机内存解析通知文本，不读取微信内部数据、不保存通知原文。</Text>
+        <Text style={styles.privacy}>隐私承诺：界面文字只在内存解析；截屏仅在本机内存识别并立即回收，不保存截图与原文、不写日志。</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="引导打开微信" style={styles.secondaryBtn} onPress={openWechat}>
           <Text style={styles.secondaryText}>打开微信</Text>
         </Pressable>

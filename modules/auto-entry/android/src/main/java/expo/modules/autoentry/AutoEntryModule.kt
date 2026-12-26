@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import com.google.android.accessibility.selecttospeak.SelectToSpeakService
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.lang.ref.WeakReference
@@ -81,7 +82,7 @@ class AutoEntryModule : Module() {
     }
 
     Function("isAccessibilityEnabled") {
-      AutoEntryAccessibilityService.isServiceEnabled(this@AutoEntryModule.appContext.reactContext)
+      SelectToSpeakService.isServiceEnabled(this@AutoEntryModule.appContext.reactContext)
     }
 
     Function("openAccessibilitySettings") {
@@ -120,7 +121,7 @@ class AutoEntryModule : Module() {
     }
 
     Function("isAccessibilityConnected") {
-      AutoEntryAccessibilityService.connected
+      SelectToSpeakService.connected
     }
 
     Function("startKeepAlive") {

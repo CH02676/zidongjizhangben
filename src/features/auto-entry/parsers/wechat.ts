@@ -1,5 +1,6 @@
 import type { ParsedCandidate, ParserInput } from '../types';
 import { buildCandidateFromText, normalizeText } from './common';
+import { parseWechatOcrEvent } from './wechat-ocr';
 
 const WECHAT_TITLE_RE = /微信(支付|收款|转账|退款)/;
 
@@ -21,5 +22,7 @@ export function parseWechatEvent(input: ParserInput): ParsedCandidate | null {
   const text = normalizeText(input.text);
   if (!title || !WECHAT_TITLE_RE.test(title)) return null;
   if (!text) return null;
+  // 截屏 OCR 结果按行拼接（含换行）；走微信专用的多行识别规则，单行通知/节点路径保持不变。
+  if (input.text.includes('\n')) return parseWechatOcrEvent(input);
   return buildCandidateFromText({ text, merchantPatterns: MERCHANT_PATTERNS });
 }
