@@ -24,6 +24,7 @@ describe('支付宝通知解析器', () => {
       type: 'income', amount: 8800, merchant: null, externalId: null, categoryHint: null,
     });
     expect(parseAlipayEvent({ title: '收款到账', text: '你已收款¥20.00' })).toMatchObject({ type: 'income', amount: 2000 });
+    expect(parseAlipayEvent({ title: '支付宝', text: '成功收款0.50元' })).toMatchObject({ type: 'income', amount: 50 });
   });
 
   it('退款 → refund', () => {

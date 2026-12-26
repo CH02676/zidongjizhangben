@@ -63,6 +63,14 @@ describe('微信界面 / OCR 多行文本解析', () => {
     expect(parseWechatOcr(noStatus)).toMatchObject({ amount: 1 });
   });
 
+  it('扫码收款到账页按收入识别；待确认收款页不识别', () => {
+    expect(parseWechatOcr(['收款到账', '¥0.01'])).toMatchObject({ type: 'income', amount: 1 });
+    expect(parseWechatOcr(['已收款', '¥1.00'])).toMatchObject({ type: 'income', amount: 100 });
+    expect(parseWechatOcr(['收款成功', '¥2.00'])).toMatchObject({ type: 'income', amount: 200 });
+    expect(parseWechatOcr(['微信转账', '¥1.00', '确认收款'])).toBeNull();
+    expect(parseWechatOcr(['待你确认收款', '¥1.00'])).toBeNull();
+  });
+
   it('支付凭证页保持兼容，退款按收入/退款处理', () => {
     expect(parseWechatOcr(['微信支付凭证', '¥ 0.01', '收款方', '曹红', '交易状态', '支付成功，对方已收款', '查看账单详情'])).toMatchObject({
       type: 'expense', amount: 1, merchant: '曹红',

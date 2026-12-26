@@ -38,6 +38,14 @@ describe('微信通知解析器', () => {
     expect(parseWechatEvent({ title: '微信支付', text: '个人收款码到账¥0.01' })).toEqual({
       type: 'income', amount: 1, merchant: null, externalId: null, categoryHint: null,
     });
+    // 微信扫码收款到账通知常见文案：微信支付收款0.01元（朋友到店）、成功收款
+    expect(parseWechatEvent({ title: '微信收款助手', text: '微信支付收款0.01元' })).toEqual({
+      type: 'income', amount: 1, merchant: null, externalId: null, categoryHint: null,
+    });
+    expect(parseWechatEvent({ title: '微信支付', text: '微信支付收款12.50元（朋友到店）' })).toMatchObject({
+      type: 'income', amount: 1250, merchant: null,
+    });
+    expect(parseWechatEvent({ title: '微信收款助手', text: '成功收款¥8.80' })).toMatchObject({ type: 'income', amount: 880 });
   });
 
   it('退回/退款 → refund 并带「退款」提示', () => {
