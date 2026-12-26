@@ -133,3 +133,57 @@ cd .. && npm run check:permissions
 3. 导出完整备份后修改/删除一笔流水，再从备份恢复并确认：数据回到备份时刻，额外新增的数据被清除。
 4. 用微信/支付宝导出的账单 CSV 导入：识别来源与条数，重复导入时新增为 0、重复计数正确，失败行有原因提示。
 5. 隐私核对：导出的 CSV/备份只含解析后的金额、商户、备注、单号等，无通知原文；应用不申请 `INTERNET` 权限。
+
+## M6 隐私中心、协议同意与 release 打磨
+
+### 首启协议同意与协议文档
+
+- 首次启动、协议版本更新或撤回同意后显示协议同意页：可内联查看《隐私政策》《用户协议》，点「同意并开始使用」记录版本（`legal_consent_version`）与时间（`legal_consent_at`）；「不同意」提示需要同意后才能使用。
+- 「我的 → 隐私中心」与「我的 → 关于」可再次查看协议文档（`/legal?doc=privacy|terms`）；草案文件在 `docs/legal/privacy-policy.md`、`docs/legal/user-agreement.md`。
+- 协议版本常量 `LEGAL_VERSION` 在 `src/features/legal/documents.ts`，版本变化会重新要求同意。
+
+### 隐私中心
+
+- 入口：「我的 → 隐私中心」。展示隐私承诺（本地保存、不联网、不保存通知/界面原文与截图；微信截屏由本机 ML Kit 中文 OCR 离线识别并立即回收）。
+- 数据概览：流水、待确认、自动记账规则、预算、周期账单规则、账户、分类、设置项数量与协议同意状态、自动记账通道开关状态。
+- 清空数据（均需二次确认）：清空流水、清空待确认、清空自动记账规则、清空全部数据（删除全部业务表与设置后恢复默认账户与分类，并清除协议同意）。
+- 撤回自动记账同意：一键关闭通知监听与无障碍通道并清除微信隐藏通知提示标记；撤回协议同意：清除同意记录并回到协议同意页。
+- 导出个人数据副本跳转「导出与备份」；提供隐私政策、用户协议入口。
+
+### 关于页与 entitlements 预留
+
+- 「我的 → 关于」：版本（expo-constants）、全部功能已解锁、隐私承诺、第三方 SDK 清单（含本机 ML Kit 中文文字识别）、开源致谢、协议入口与反馈占位。
+- `src/features/entitlements/index.ts`：`FREE_LIMITS` 集中配置、`isPro()` 默认全部解锁、`limitFor` / `isWithinLimit`；不写任何支付代码。
+
+### 视觉打磨与延期项
+
+- 账单空状态增加「记第一笔」主按钮。
+- 流水行支持左滑露出「删除」按钮与无障碍 `delete` 动作；删除后底部显示「已删除 1 笔流水 · 撤销」5 秒，撤销按原样恢复流水（保留原 id、来源、单号与状态）。
+- 保存触感反馈：`src/lib/haptics.ts` 用 `Vibration.vibrate(10)` 在记一笔保存/删除、待确认确认/忽略、账单删除/撤销时触发（不可用时静默忽略）。
+- 已知限制：深色模式未实现（各页面使用静态浅色 token）；分类拖拽排序未做（已有新增/编辑/隐藏）。
+
+### release APK 构建（本机内存受限时）
+
+```bash
+export PATH="/d/node:$PATH"
+export ANDROID_HOME="/c/Users/Administrator/AppData/Local/Android/Sdk"
+export JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-17.0.21.10002-hotspot"
+cd android && ./gradlew assembleRelease --no-daemon --max-workers=1 \
+  -Dorg.gradle.jvmargs="-Xmx1280m -XX:MaxMetaspaceSize=512m -XX:ReservedCodeCacheSize=128m" \
+  -Pandroid.enableMinifyInReleaseBuilds=false \
+  -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease --console=plain
+```
+
+- 产物：`android/app/build/outputs/apk/release/app-release.apk`（约 53.5MB，arm64-v8a，内置 JS，与 debug 同签名可覆盖安装）。
+- 构建前可关闭闲置 Metro（8081/8099）腾出内存；避免同时运行多个 `export:embed` 进程争抢 Metro 缓存。
+- release 安装后 `npm run check:permissions` 通过：已移除 `INTERNET`、`READ_EXTERNAL_STORAGE`、`WRITE_EXTERNAL_STORAGE`、`SYSTEM_ALERT_WINDOW`；`POST_NOTIFICATIONS`（预算提醒）与 `VIBRATE` 保留。
+
+### M6 真机验收清单
+
+1. 覆盖安装 release 后首次打开出现协议同意页；可查看隐私政策/用户协议并返回，「同意并开始使用」后进入首页；不同意时提示需同意。
+2. 「我的 → 隐私中心」统计数量正确；清空待确认/流水/规则经二次确认后生效；清空全部数据后恢复默认账户与分类；撤回自动记账同意后两个通道显示已关闭；撤回协议同意后回到同意页。
+3. 「我的 → 关于」显示版本号、全部功能已解锁、SDK 清单（含本机 ML Kit）与协议入口。
+4. 账单页空状态点「记第一笔」进入记一笔；流水左滑露出删除，删除后出现撤销条，点撤销恢复原流水；无障碍删除动作可用。
+5. 记一笔保存、待确认确认/忽略时手机有轻震动反馈。
+6. 预算提醒通知权限（Android 13+ `POST_NOTIFICATIONS`）可正常弹出并收到本地提醒；自动记账保活前台通知正常。
+7. 自动记账与权限引导页隐私文案包含截屏 OCR 由本机 ML Kit 离线识别、截屏立即回收的说明。
