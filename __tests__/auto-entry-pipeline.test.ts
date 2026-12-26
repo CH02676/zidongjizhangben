@@ -244,6 +244,28 @@ describe('自动记账流水线', () => {
     expect(listPendingEntries(db, 'pending')).toHaveLength(1);
   });
 
+  it('同一笔 OCR 后续补全支付时间与单号时更新已有待确认', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: ['支付成功', '¥59.90', '收款方', '美团'].join('\n'),
+      postedAt: '2026-12-26T15:23:48',
+    });
+    const full = [
+      '交易详情', '美团', '-59.90', '当前状态', '支付成功',
+      '支付时间', '2026年12月26日 15:23:40', '交易单号', '4500000623202612262846144229',
+    ].join('\n');
+    expect(processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '', text: full,
+      postedAt: '2026-12-26T15:23:52',
+    })).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({
+      amount: 5990, merchant: '美团', occurredAt: '2026-12-26T15:23:40', externalId: '4500000623202612262846144229',
+    });
+  });
+
   it('微信 OCR 旧账单：超过 7 天忽略；已落账同金额同时间流水不重复生成', async () => {
     const { db, wechat, other } = await setup();
     const oldText = [

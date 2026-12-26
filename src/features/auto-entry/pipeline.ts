@@ -55,6 +55,7 @@ function enrichFromCandidate(db: AppDb, pending: PendingEntry, candidate: Parsed
     merchant: candidate.merchant,
     externalId: candidate.externalId,
     categoryHint: candidate.categoryHint,
+    occurredAt: candidate.occurredAt ?? null,
   });
 }
 

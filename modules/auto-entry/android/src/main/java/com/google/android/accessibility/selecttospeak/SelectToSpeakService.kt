@@ -279,6 +279,13 @@ class SelectToSpeakService : AccessibilityService() {
       !compact.contains("收款") && !compact.contains("到账") && !compact.contains("退款")
     if (!successHint && !resultPageCue) return false
     if (!hasOcrAmountHint(text)) return false
+    // 账单/交易详情页应带支付时间或交易单号；页面尚未加载完整时先不交给 JS，等待补拍。
+    if (OCR_BILL_MARKER_RE.containsMatchIn(compact) &&
+      !OCR_TIME_RE.containsMatchIn(compact) &&
+      !OCR_LONG_ID_RE.containsMatchIn(compact)
+    ) {
+      return false
+    }
     val now = System.currentTimeMillis()
     val signature = "ocr|$text"
     if (signature == lastSignature && now - lastEmitAt < SAME_TEXT_THROTTLE_MS) return false
@@ -347,13 +354,16 @@ class SelectToSpeakService : AccessibilityService() {
     private const val RECENT_WINDOW_CHANGE_MS = 2_500L
     private const val MAX_OCR_RETRIES = 3
     private const val OCR_MAX_WIDTH = 900
-    private const val MAX_OCR_TEXT_LENGTH = 1200
+    private const val MAX_OCR_TEXT_LENGTH = 3000
 
     private val PAYMENT_HINT_RE = Regex("支付成功|付款成功|已支付|支付凭证|收款到账|收款码到账|转账成功|还款成功|退款成功|已退款|已退回")
     private val AMOUNT_HINT_RE = Regex("[¥￥]\\s*[0-9]|[0-9][0-9,]*\\.[0-9]{1,2}\\s*元")
     private val OCR_BARE_AMOUNT_RE = Regex("(?m)^\\s*[¥￥\\-−–－﹣—~≈]*\\s*[0-9][0-9,]*\\.[0-9]{2}\\s*$")
     private val OCR_PAYMENT_HINT_RE = Regex("支付成功|付款成功|交易成功|转账成功|已支付|已付款|已扣款|支付凭证|收款到账|收款码到账|还款成功|退款成功|已退款|已退回")
     private val OCR_BLOCKED_RE = Regex("请输入支付密码|输入密码|确认支付|确认付款|支付失败|付款失败|转账失败|交易失败|交易关闭|待支付|等待付款|加载中|正在加载|待确认|全部确认|自动记账|权限引导|规则管理|按住.{0,8}(?:说话|转文字)|文件传输助手")
+    private val OCR_BILL_MARKER_RE = Regex("当前状态|支付时[间问]|交易时[间问]|交易单号|商户单号")
+    private val OCR_TIME_RE = Regex("\\d{4}\\s*年\\s*\\d{1,2}\\s*月\\s*\\d{1,2}\\s*日|\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}")
+    private val OCR_LONG_ID_RE = Regex("(?<!\\d)\\d{16,64}(?!\\d)")
     private val SKIP_OCR_CLASS_MARKERS = listOf(
       "LauncherUI",
       "TmplWebView",

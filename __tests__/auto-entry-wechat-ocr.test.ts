@@ -79,14 +79,22 @@ describe('微信界面 / OCR 多行文本解析', () => {
     expect(parseWechatOcr(['支付成功', '¥28.50', '¥30.00'])).toBeNull();
   });
 
-  it('解析支付时间：支持同行/换行与中英文格式，未展示时间时缺省', () => {
+  it('解析支付时间：支持同行/换行、OCR 误读「时问」与中英文格式，未展示时间时缺省', () => {
     expect(parseWechatOcr(['支付成功', '¥0.01', '支付时间 2026-12-26 13:49:20'])).toMatchObject({
       occurredAt: '2026-12-26T13:49:20',
+    });
+    expect(parseWechatOcr(['支付成功', '¥0.01', '支付时问', '2026年12月26日 13:49'])).toMatchObject({
+      occurredAt: '2026-12-26T13:49:00',
     });
     expect(parseWechatOcr(['支付成功', '¥0.01', '支付时间', '2026年12月26日 13:49'])).toMatchObject({
       occurredAt: '2026-12-26T13:49:00',
     });
     expect(parseWechatOcr(['支付成功', '¥0.01', '收款方', '美团'])).not.toHaveProperty('occurredAt');
+  });
+
+  it('账单详情页有账单标记但缺少支付时间与交易单号时忽略（页面未加载完整/OCR 漏读）', () => {
+    expect(parseWechatOcr(['交易详情', '美团', '-59.90', '当前状态', '支付成功'])).toBeNull();
+    expect(parseWechatOcr(['交易详情', '美团', '-59.90', '交易单号'])).toBeNull();
   });
 
   it('退款详情页底部操作文案不当作商户', () => {

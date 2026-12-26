@@ -61,9 +61,10 @@ export interface PendingEntryEnrichPatch {
   merchant?: string | null;
   externalId?: string | null;
   categoryHint?: string | null;
+  occurredAt?: string | null;
 }
 
-/** 去重合并时补全缺失信息：已有值不覆盖。 */
+/** 去重合并时补全缺失信息：已有值不覆盖；若后续事件解析出账单支付时间则更新发生时间。 */
 export function enrichPendingEntry(db: AppDb, id: string, patch: PendingEntryEnrichPatch): void {
   const existing = getPendingEntry(db, id);
   if (!existing) return;
@@ -71,7 +72,13 @@ export function enrichPendingEntry(db: AppDb, id: string, patch: PendingEntryEnr
     merchant: existing.merchant ?? patch.merchant ?? null,
     externalId: existing.externalId ?? patch.externalId ?? null,
     categoryHint: existing.categoryHint ?? patch.categoryHint ?? null,
+    occurredAt: patch.occurredAt ?? existing.occurredAt,
   };
-  if (next.merchant === existing.merchant && next.externalId === existing.externalId && next.categoryHint === existing.categoryHint) return;
+  if (
+    next.merchant === existing.merchant
+    && next.externalId === existing.externalId
+    && next.categoryHint === existing.categoryHint
+    && next.occurredAt === existing.occurredAt
+  ) return;
   db.update(pendingEntries).set({ ...next, updatedAt: toLocalIso(new Date()) }).where(eq(pendingEntries.id, id)).run();
 }
