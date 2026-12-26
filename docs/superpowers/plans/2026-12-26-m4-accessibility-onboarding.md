@@ -67,6 +67,6 @@
 
 ## Task 6: 全量验证与文档
 
-- [ ] `npm test -- --maxWorkers=2` 全绿、`npm run typecheck` 0、`npx expo prebuild --platform android --clean`、`npm run check:permissions`、`./gradlew assembleDebug`、`npx expo export`。
-- [ ] 更新 README：M4 说明、目录约定、真机验收清单（无障碍授权、隐藏通知/退款页面捕获、短信、保活、掉线条）。
+- [x] `npm test -- --maxWorkers=2` 全绿、`npm run typecheck` 0、`npx expo prebuild --platform android --clean`、`npm run check:permissions`、`./gradlew assembleDebug`、`npx expo export`。
+- [x] 更新 README：M4 说明、目录约定、真机验收清单（无障碍授权、隐藏通知/退款页面捕获、短信、保活、掉线条）。
 - [ ] 真机验收（红米 K70）：无障碍服务开启后关闭微信通知详情仍能捕获；微信内退款/美团退款页面；短信银行通知；保活与状态面板；数据库无原文。
