@@ -5,6 +5,12 @@ type MockState = {
   open?: () => boolean;
   accessibility?: () => boolean;
   openAccessibility?: () => boolean;
+  sms?: () => boolean;
+  keepAlive?: () => boolean;
+  keepAliveRunning?: () => boolean;
+  batteryIgnored?: () => boolean;
+  openBattery?: () => boolean;
+  openAutoStart?: () => boolean;
   subscribe?: (listener: (event: unknown) => void) => { remove: () => void };
 };
 
@@ -18,14 +24,22 @@ jest.mock('../modules/auto-entry', () => {
     openNotificationListenerSettings: () => (mockState.open ?? (() => true))(),
     isAccessibilityEnabled: () => (mockState.accessibility ?? (() => true))(),
     openAccessibilitySettings: () => (mockState.openAccessibility ?? (() => true))(),
+    hasSmsPermission: () => (mockState.sms ?? (() => true))(),
+    startKeepAlive: () => (mockState.keepAlive ?? (() => true))(),
+    isKeepAliveRunning: () => (mockState.keepAliveRunning ?? (() => true))(),
+    isIgnoringBatteryOptimizations: () => (mockState.batteryIgnored ?? (() => true))(),
+    openBatteryOptimizationSettings: () => (mockState.openBattery ?? (() => true))(),
+    openAutoStartSettings: () => (mockState.openAutoStart ?? (() => true))(),
     subscribeAutoEntryNativeEvents: (listener: (event: unknown) => void) =>
       (mockState.subscribe ?? (() => ({ remove: () => {} })))(listener),
   };
 });
 
 import {
-  drainAutoEntryEvents, openAccessibilitySettings, openNotificationListenerSettings,
-  readAccessibilityEnabled, readAutoEntryStatus, subscribeAutoEntryEvents,
+  drainAutoEntryEvents, openAccessibilitySettings, openAutoStartSettings,
+  openBatteryOptimizationSettings, openNotificationListenerSettings,
+  readAccessibilityEnabled, readAutoEntryStatus, readIgnoringBatteryOptimizations,
+  readKeepAliveRunning, readSmsPermission, startKeepAlive, subscribeAutoEntryEvents,
   type NativeAutoEntryEvent,
 } from '../src/lib/auto-entry';
 
@@ -42,7 +56,31 @@ describe('auto-entry 原生桥', () => {
     delete mockState.open;
     delete mockState.accessibility;
     delete mockState.openAccessibility;
+    delete mockState.sms;
+    delete mockState.keepAlive;
+    delete mockState.keepAliveRunning;
+    delete mockState.batteryIgnored;
+    delete mockState.openBattery;
+    delete mockState.openAutoStart;
     delete mockState.subscribe;
+  });
+
+  it('保活与电池优化桥接透传并安全降级', () => {
+    expect(startKeepAlive()).toBe(true);
+    expect(readKeepAliveRunning()).toBe(true);
+    expect(readIgnoringBatteryOptimizations()).toBe(true);
+    expect(openBatteryOptimizationSettings()).toBe(true);
+    expect(openAutoStartSettings()).toBe(true);
+    mockState.keepAlive = () => { throw new Error('boom'); };
+    mockState.keepAliveRunning = () => { throw new Error('boom'); };
+    mockState.batteryIgnored = () => { throw new Error('boom'); };
+    mockState.openBattery = () => false;
+    mockState.openAutoStart = () => false;
+    expect(startKeepAlive()).toBe(false);
+    expect(readKeepAliveRunning()).toBe(false);
+    expect(readIgnoringBatteryOptimizations()).toBe(false);
+    expect(openBatteryOptimizationSettings()).toBe(false);
+    expect(openAutoStartSettings()).toBe(false);
   });
 
   it('readAccessibilityEnabled 与 openAccessibilitySettings 透传并安全降级', () => {
@@ -52,6 +90,14 @@ describe('auto-entry 原生桥', () => {
     mockState.openAccessibility = () => false;
     expect(readAccessibilityEnabled()).toBe(false);
     expect(openAccessibilitySettings()).toBe(false);
+  });
+
+  it('readSmsPermission 透传并安全降级', () => {
+    expect(readSmsPermission()).toBe(true);
+    mockState.sms = () => false;
+    expect(readSmsPermission()).toBe(false);
+    mockState.sms = () => { throw new Error('boom'); };
+    expect(readSmsPermission()).toBe(false);
   });
 
   it('drainAutoEntryEvents 返回事件数组，异常、非数组或缺失返回空数组', () => {

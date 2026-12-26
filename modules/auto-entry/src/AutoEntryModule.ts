@@ -20,6 +20,12 @@ declare class AutoEntryModule extends NativeModule<AutoEntryModuleEvents> {
   openNotificationListenerSettings(): boolean;
   isAccessibilityEnabled(): boolean;
   openAccessibilitySettings(): boolean;
+  hasSmsPermission(): boolean;
+  startKeepAlive(): boolean;
+  isKeepAliveRunning(): boolean;
+  isIgnoringBatteryOptimizations(): boolean;
+  openBatteryOptimizationSettings(): boolean;
+  openAutoStartSettings(): boolean;
 }
 
 const AutoEntry = requireNativeModule<AutoEntryModule>('AutoEntry');
@@ -42,6 +48,30 @@ export function isAccessibilityEnabled(): boolean {
 
 export function openAccessibilitySettings(): boolean {
   return AutoEntry.openAccessibilitySettings();
+}
+
+export function hasSmsPermission(): boolean {
+  return AutoEntry.hasSmsPermission();
+}
+
+export function startKeepAlive(): boolean {
+  return AutoEntry.startKeepAlive();
+}
+
+export function isKeepAliveRunning(): boolean {
+  return AutoEntry.isKeepAliveRunning();
+}
+
+export function isIgnoringBatteryOptimizations(): boolean {
+  return AutoEntry.isIgnoringBatteryOptimizations();
+}
+
+export function openBatteryOptimizationSettings(): boolean {
+  return AutoEntry.openBatteryOptimizationSettings();
+}
+
+export function openAutoStartSettings(): boolean {
+  return AutoEntry.openAutoStartSettings();
 }
 
 export function subscribeAutoEntryNativeEvents(listener: (event: NativeAutoEntryEvent) => void): { remove: () => void } {

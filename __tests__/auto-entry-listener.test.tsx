@@ -16,6 +16,7 @@ const mockRemove = jest.fn();
 let mockActiveListener: ((event: NativeAutoEntryEvent) => void) | null = null;
 
 jest.mock('../src/lib/auto-entry', () => ({
+  startKeepAlive: () => true,
   drainAutoEntryEvents: () => mockDrain(),
   subscribeAutoEntryEvents: (listener: (event: NativeAutoEntryEvent) => void) => {
     mockActiveListener = listener;

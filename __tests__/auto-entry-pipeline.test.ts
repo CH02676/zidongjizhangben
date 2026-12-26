@@ -264,6 +264,16 @@ describe('自动记账流水线', () => {
     expect(pending[0]).toMatchObject({ source: 'wechat', channel: 'notification', amount: 1, merchant: '曹光乾' });
   });
 
+  it('银行短信事件按短信渠道进入待确认', async () => {
+    const { db } = await setup();
+    const outcome = processAutoEntryEvent(db, {
+      channel: 'sms', packageName: null, title: '', sender: '95588',
+      text: '【工商银行】您尾号1234账户支出人民币12.00元', postedAt: '2026-12-26T12:00:00',
+    });
+    expect(outcome).toMatchObject({ kind: 'pending', type: 'expense', amount: 1200 });
+    expect(listPendingEntries(db, 'pending')[0]).toMatchObject({ source: 'sms', channel: 'sms', type: 'expense', amount: 1200 });
+  });
+
   it('个人转账默认支出进待确认并提示「转账与往来」；本人账户关键词记为 transfer', async () => {
     const { db } = await setup();
     processAutoEntryEvent(db, wechatEvent({ text: '你已转账给张三¥100.00', postedAt: '2026-12-25T12:00:00' }));

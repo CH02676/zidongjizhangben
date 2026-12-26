@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useDb } from '../../db/DbProvider';
 import { getSetting } from '../../db/repositories/settings';
-import { drainAutoEntryEvents, subscribeAutoEntryEvents, type NativeAutoEntryEvent } from '../../lib/auto-entry';
+import {
+  drainAutoEntryEvents, startKeepAlive, subscribeAutoEntryEvents, type NativeAutoEntryEvent,
+} from '../../lib/auto-entry';
 import { formatYuan } from '../../lib/money';
 import { useLedgerStore } from '../../stores/ledger';
 import { radius, spacing } from '../../theme/tokens';
@@ -76,6 +78,7 @@ export function AutoEntryListener() {
 
   useEffect(() => {
     mountedRef.current = true;
+    startKeepAlive();
     drainAutoEntryEvents().forEach(handleEvent);
     const subscription = subscribeAutoEntryEvents(handleEvent);
     return () => {
