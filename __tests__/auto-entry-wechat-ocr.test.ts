@@ -89,6 +89,19 @@ describe('微信界面 / OCR 多行文本解析', () => {
     expect(parseWechatOcr(['支付成功', '¥0.01', '收款方', '美团'])).not.toHaveProperty('occurredAt');
   });
 
+  it('退款详情页底部操作文案不当作商户', () => {
+    const lines = [
+      '退款成功', '-59.90', '当前状态', '已退款',
+      '支付时间', '2026年12月26日 15:24:29',
+      '此商户的交易 申请电子凭证 联系商家 商家电话 公众号 本服务由财付通支付科技有限公司提供',
+      '交易单号', '4500000623202612262846144228',
+    ];
+    expect(parseWechatOcr(lines)).toMatchObject({
+      type: 'refund', amount: 5990, merchant: null, externalId: '4500000623202612262846144228',
+      occurredAt: '2026-12-26T15:24:29', categoryHint: '退款',
+    });
+  });
+
   it('聊天页/聊天截图（输入栏、文件传输助手、记账本界面）不误识别', () => {
     expect(parseWechatOcr([
       '文件传输助手', '待确认', '$$¥0.01', '按住 说话', '自动记账',

@@ -287,6 +287,32 @@ describe('自动记账流水线', () => {
     expect(listPendingEntries(db, 'pending')[0]).toMatchObject({ source: 'app', merchant: '美团', categoryHint: '退款' });
   });
 
+  it('退款通知与微信/支付宝退款页面同金额 90 秒内跨来源不重复', async () => {
+    const { db, wechat, otherIncome } = await setup();
+    processAutoEntryEvent(db, {
+      channel: 'notification', packageName: 'com.sankuai.meituan', title: '退款通知',
+      text: '您有一笔59.90元的退款，点击查看详情！', postedAt: '2026-12-26T15:24:29',
+    });
+    const wechatRefund = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: ['退款成功', '-59.90', '支付时间', '2026年12月26日 15:24:29'].join('\n'),
+      postedAt: '2026-12-26T15:25:33',
+    });
+    expect(wechatRefund).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    expect(listPendingEntries(db, 'pending')).toHaveLength(1);
+
+    // 已确认的退款流水同样能与稍后打开的退款页面合并
+    const pending = listPendingEntries(db, 'pending')[0];
+    confirmPendingEntry(db, pending.id, { categoryId: otherIncome.id, accountId: wechat.id, learn: false });
+    const again = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: ['退款成功', '-59.90', '支付时间', '2026年12月26日 15:24:29'].join('\n'),
+      postedAt: '2026-12-26T15:25:40',
+    });
+    expect(again).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    expect(listTransactionsByRange(db, '2026-12-26T00:00:00', '2026-12-27T00:00:00')).toHaveLength(1);
+  });
+
   it('消费类 App 退款找不到原流水时按收入进入待确认', async () => {
     const { db } = await setup();
     const outcome = processAutoEntryEvent(db, {

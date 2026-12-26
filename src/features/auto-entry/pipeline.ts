@@ -156,6 +156,20 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
       if (existing) enrichFromCandidate(db, existing, candidate);
       return { kind: 'ignored', reason: 'duplicate' };
     }
+    // 退款可能同时出现在 App 通知与微信/支付宝退款页面：不同来源、同金额且 90 秒内的退款视为同一笔。
+    if (candidate.type === 'refund') {
+      const windowSeconds = DEDUPE_PENDING_WINDOW_MS / 1000;
+      const sameRefundPending = pendingEntries.some((p) => p.type === 'income' && p.categoryHint === '退款'
+        && p.amount === candidate.amount
+        && sourceGroup(p.source) !== sourceGroup(source)
+        && Math.abs(new Date(p.occurredAt).getTime() - new Date(occurredAt).getTime()) <= DEDUPE_PENDING_WINDOW_MS);
+      const sameRefundTx = listTransactionsByRange(
+        db, shiftSeconds(occurredAt, -windowSeconds - 1), shiftSeconds(occurredAt, windowSeconds + 1),
+      ).some((tx) => tx.type === 'income' && tx.amount === candidate.amount
+        && sourceGroup(tx.source) !== sourceGroup(source)
+        && Math.abs(new Date(tx.occurredAt).getTime() - new Date(occurredAt).getTime()) <= DEDUPE_PENDING_WINDOW_MS);
+      if (sameRefundPending || sameRefundTx) return { kind: 'ignored', reason: 'duplicate' };
+    }
 
     // 只按单号与未确认待确认去重；同金额的下一笔支付可能是真实交易，不能按时间窗口吞掉。
     // 例外：消费类 App 订单通知与微信/支付宝/银行支付通知描述同一笔支出时，已落账的也不再重复记账。
