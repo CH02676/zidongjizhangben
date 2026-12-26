@@ -50,4 +50,4 @@
 
 - [x] 全量测试、`npm run typecheck`、`npm run check:permissions`、`expo prebuild --platform android --clean`、`./gradlew assembleDebug`、`npx expo export --platform android` 通过；新 APK 已安装到设备并确认迁移 0003。
 - [x] 更新 README M5 章节与真机验收清单。
-- [ ] 真机手动验收：周期账单生成、导出分享、备份恢复、CSV 导入（微信/支付宝真实账单）。
+- [x] 真机手动验收（红米 K70 / Android 16）：周期账单生成与日期推进、CSV 本月/全部导出分享、完整备份导出/恢复、微信/支付宝 CSV 导入均通过（用户实测确认）。
