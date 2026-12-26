@@ -36,6 +36,11 @@ export function sourceGroup(source: string): SourceGroup | null {
   return null;
 }
 
+/** 支付渠道来源（微信/支付宝/银行/短信），用于与消费类 App 订单通知做跨来源去重。 */
+export function isPaymentSource(source: string): boolean {
+  return source === 'wechat' || source === 'alipay' || source === 'bank' || source === 'sms';
+}
+
 function normalizeMerchant(value: string | null): string | null {
   const trimmed = value?.trim().toLowerCase();
   return trimmed ? trimmed : null;
@@ -59,6 +64,12 @@ function timeDiffMs(a: string, b: string): number {
  */
 export function isDuplicateCandidate(candidate: DedupeCandidate, target: DedupeTarget, windowMs: number): boolean {
   if (candidate.externalId && target.externalId) return candidate.externalId === target.externalId;
+  // 消费类 App 的订单通知与微信/支付宝/银行的支付通知可能描述同一笔支出：跨来源合并，互补商户信息。
+  if (candidate.type === 'expense' && target.type === 'expense' && (candidate.source === 'app') !== (target.source === 'app')) {
+    if (target.amount !== candidate.amount) return false;
+    if (!merchantsCompatible(candidate.merchant, target.merchant)) return false;
+    return timeDiffMs(candidate.occurredAt, target.occurredAt) <= windowMs;
+  }
   // 时间窗口合并只用于跨渠道识别同一笔支付；同渠道同金额可能是接连发生的两笔真实支付。
   if (candidate.channel && target.channel && candidate.channel === target.channel) return false;
   const group = sourceGroup(candidate.source);

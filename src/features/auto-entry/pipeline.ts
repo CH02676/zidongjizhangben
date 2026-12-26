@@ -7,7 +7,7 @@ import { createTransaction, getTransactionByExternalId, listTransactionsByRange,
 import { shiftSeconds } from '../../lib/date';
 import { errorMessage } from '../../lib/errors';
 import {
-  DEDUPE_PENDING_WINDOW_MS, findDuplicate, sourceGroup,
+  DEDUPE_PENDING_WINDOW_MS, findDuplicate, isPaymentSource, sourceGroup,
   type DedupeCandidate, type DedupeTarget,
 } from './dedupe';
 import { resolveDefaultAccountId, resolveDefaultCategoryId, suggestTransferTargetId } from './defaults';
@@ -135,6 +135,19 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
     }
 
     // 只按单号与未确认待确认去重；同金额的下一笔支付可能是真实交易，不能按时间窗口吞掉。
+    // 例外：消费类 App 订单通知与微信/支付宝/银行支付通知描述同一笔支出时，已落账的也不再重复记账。
+    if (candidate.type !== 'refund' && (isPaymentSource(source) || source === 'app')) {
+      const windowSeconds = DEDUPE_PENDING_WINDOW_MS / 1000;
+      const crossApp = listTransactionsByRange(
+        db,
+        shiftSeconds(occurredAt, -windowSeconds - 1),
+        shiftSeconds(occurredAt, windowSeconds + 1),
+      ).find((t) => {
+        const crossSource = (source === 'app' && isPaymentSource(t.source)) || (t.source === 'app' && isPaymentSource(source));
+        return crossSource && t.type === dedupeCandidate.type && t.amount === candidate.amount;
+      });
+      if (crossApp) return { kind: 'ignored', reason: 'duplicate' };
+    }
     if (candidate.type === 'refund') {
       const original = findRefundOriginal(db, candidate, source, occurredAt);
       if (original) {

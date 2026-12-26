@@ -2,7 +2,7 @@ import { createAccount } from '../src/db/repositories/accounts';
 import { createCategory, setCategoryArchived } from '../src/db/repositories/categories';
 import { getAutoImportRule, upsertAutoImportRule } from '../src/db/repositories/autoImportRules';
 import { listPendingEntries } from '../src/db/repositories/pendingEntries';
-import { createTransaction, getTransaction } from '../src/db/repositories/transactions';
+import { createTransaction, getTransaction, listTransactionsByRange } from '../src/db/repositories/transactions';
 import { confirmPendingEntry } from '../src/features/auto-entry/actions';
 import { processAutoEntryEvent } from '../src/features/auto-entry/pipeline';
 import type { AutoEntryEvent } from '../src/features/auto-entry/types';
@@ -183,6 +183,32 @@ describe('自动记账流水线', () => {
     const outcome = processAutoEntryEvent(db, wechatEvent({ text: '已退款¥12.00' }));
     expect(outcome).toMatchObject({ kind: 'pending', type: 'income', amount: 1200 });
     expect(listPendingEntries(db, 'pending')[0]).toMatchObject({ type: 'income', categoryHint: '退款' });
+  });
+
+  it('美团订单支付通知与微信支付通知跨来源合并，补齐商户', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, wechatEvent({ text: '已支付¥60.10', postedAt: '2026-12-26T12:00:00' }));
+    const appOutcome = processAutoEntryEvent(db, {
+      channel: 'notification', packageName: 'com.sankuai.meituan',
+      title: '您已成功付款60.10元', text: '您的美团订单已支付成功，点击查看详情>', postedAt: '2026-12-26T12:00:03',
+    });
+    expect(appOutcome).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ source: 'wechat', type: 'expense', amount: 6010, merchant: '美团' });
+  });
+
+  it('已确认的微信支付流水不会因美团订单通知重复记账', async () => {
+    const { db } = await setup();
+    const first = processAutoEntryEvent(db, wechatEvent({ text: '已支付¥60.10', postedAt: '2026-12-26T12:00:00' }));
+    expect(first).toMatchObject({ kind: 'pending' });
+    confirmPendingEntry(db, first.kind === 'pending' ? first.pendingId : '');
+    const appOutcome = processAutoEntryEvent(db, {
+      channel: 'notification', packageName: 'com.sankuai.meituan',
+      title: '您已成功付款60.10元', text: '您的美团订单已支付成功，点击查看详情>', postedAt: '2026-12-26T12:00:20',
+    });
+    expect(appOutcome).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    expect(listTransactionsByRange(db, '2026-12-26T00:00:00', '2026-12-27T00:00:00')).toHaveLength(1);
   });
 
   it('消费类 App 退款通知可冲正微信支出并生成反向收入', async () => {
