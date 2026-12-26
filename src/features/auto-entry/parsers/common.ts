@@ -67,13 +67,13 @@ export function extractByPatterns(text: string, patterns: RegExp[]): string | nu
   return null;
 }
 
-const SELF_TRANSFER_DIRECT_RE = /(还款|提现|余额宝|零钱通|本人)/;
+const SELF_TRANSFER_DIRECT_RE = /(还款|提现|本人|转入余额宝|转出余额宝|余额宝转入|余额宝转出|转入零钱通|转出零钱通|零钱通转入|零钱通转出)/;
 
-/** 本人账户关键词 → 内部划转。对「信用卡/花呗」做语境收敛，避免把日常消费误判为转账。 */
+/** 本人账户关键词 → 内部划转。对「余额宝/零钱通/花呗/信用卡」做语境收敛，避免把日常消费误判为转账。 */
 export function detectSelfTransfer(text: string, merchant: string | null): boolean {
   const combined = `${text} ${merchant ?? ''}`;
   if (SELF_TRANSFER_DIRECT_RE.test(combined)) return true;
-  if (/花呗/.test(combined) && !/花呗(付款|支付|消费)/.test(combined)) return true;
+  if (/花呗/.test(combined) && /(还款|转入|转出|充值)/.test(combined) && !/花呗(付款|支付|消费)/.test(combined)) return true;
   if (/信用卡/.test(combined) && /(转账|转入|转出|充值)/.test(combined)) return true;
   return false;
 }

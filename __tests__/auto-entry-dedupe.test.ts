@@ -67,6 +67,36 @@ describe('去重规则', () => {
     expect(isDuplicateCandidate(candidate({ channel: 'accessibility' }), target({ channel: 'notification' }), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
   });
 
+  it('无障碍同页面多次快照合并，且支出/转账互相兼容', () => {
+    expect(isDuplicateCandidate(
+      candidate({ channel: 'accessibility' }), target({ channel: 'accessibility' }), DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(true);
+    expect(isDuplicateCandidate(
+      candidate({ channel: 'accessibility', type: 'transfer' }), target({ channel: 'notification', type: 'expense' }), DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(true);
+    expect(isDuplicateCandidate(
+      candidate({ channel: 'accessibility', type: 'income' }), target({ channel: 'notification', type: 'expense' }), DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(false);
+  });
+
+  it('支付宝/微信与银行通知/短信跨来源合并同一笔流出，收入不合并', () => {
+    expect(isDuplicateCandidate(
+      candidate({ source: 'alipay', channel: 'notification' }), target({ source: 'bank', channel: 'notification' }), DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(true);
+    expect(isDuplicateCandidate(
+      candidate({ source: 'alipay', channel: 'accessibility' }), target({ source: 'sms', channel: 'sms', type: 'expense' }), DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(true);
+    expect(isDuplicateCandidate(
+      candidate({ source: 'alipay', type: 'income' }), target({ source: 'bank', type: 'income' }), DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(false);
+    expect(isDuplicateCandidate(
+      candidate({ source: 'alipay', merchant: '美团' }), target({ source: 'bank', merchant: '京东' }), DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(false);
+    expect(isDuplicateCandidate(
+      candidate({ source: 'alipay', occurredAt: '2026-12-25T12:01:31' }), target({ source: 'bank' }), DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(false);
+  });
+
   it('来源为 manual/csv 的流水不参与去重', () => {
     expect(isDuplicateCandidate(candidate(), target({ source: 'manual' }), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
     expect(isDuplicateCandidate(candidate({ source: 'wechat' }), target({ source: 'csv' }), DEDUPE_TRANSACTION_WINDOW_MS)).toBe(false);

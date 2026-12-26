@@ -68,6 +68,11 @@ describe('解析器公共工具', () => {
     expect(detectSelfTransfer('花呗还款成功¥300.00', null)).toBe(true);
     expect(detectSelfTransfer('本人账户转账¥100.00', null)).toBe(true);
     expect(detectSelfTransfer('花呗付款成功¥20.00', null)).toBe(false);
+    expect(detectSelfTransfer('使用余额宝支付¥5.00', null)).toBe(false);
+    expect(detectSelfTransfer('使用余额宝付款¥5.00', '收款方 张三')).toBe(false);
+    expect(detectSelfTransfer('使用花呗付款¥5.00', null)).toBe(false);
+    expect(detectSelfTransfer('余额宝转出到银行卡¥100.00', null)).toBe(true);
+    expect(detectSelfTransfer('转入零钱通¥100.00', null)).toBe(true);
     expect(detectSelfTransfer('您尾号1234的信用卡消费人民币88.00元', '京东商城')).toBe(false);
     expect(detectSelfTransfer('向美团付款¥35.00', '美团')).toBe(false);
   });

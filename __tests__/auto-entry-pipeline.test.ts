@@ -264,6 +264,49 @@ describe('自动记账流水线', () => {
     expect(pending[0]).toMatchObject({ source: 'wechat', channel: 'notification', amount: 1, merchant: '曹光乾' });
   });
 
+  it('支付宝银行卡付款：银行通知 + 支付宝通知 + 两次无障碍快照只生成一条待确认', async () => {
+    const { db } = await setup();
+    const bank = processAutoEntryEvent(db, {
+      channel: 'notification', packageName: 'com.icbc', title: '工商银行',
+      text: '您尾号1234的储蓄卡支出人民币0.01元', postedAt: '2026-12-26T13:39:31',
+    });
+    const alipay = processAutoEntryEvent(db, {
+      channel: 'notification', packageName: 'com.eg.android.AlipayGphone', title: '支付宝',
+      text: '付款成功¥0.01', postedAt: '2026-12-26T13:39:32',
+    });
+    const acc1 = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.eg.android.AlipayGphone', title: '',
+      text: '支付成功 ¥0.01 付款方式 余额宝', postedAt: '2026-12-26T13:39:35',
+    });
+    const acc2 = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.eg.android.AlipayGphone', title: '',
+      text: '支付成功 ¥0.01 付款方式 余额宝', postedAt: '2026-12-26T13:39:38',
+    });
+    expect(bank).toMatchObject({ kind: 'pending', type: 'expense', amount: 1 });
+    expect(alipay).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    expect(acc1).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    expect(acc2).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ source: 'bank', type: 'expense', amount: 1 });
+  });
+
+  it('无障碍同页面多次快照只生成一条待确认，使用余额宝付款不误判为转账', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.eg.android.AlipayGphone', title: '',
+      text: '支付成功 ¥18.00 付款方式 余额宝 收款方 盒马', postedAt: '2026-12-26T13:40:00',
+    });
+    const again = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.eg.android.AlipayGphone', title: '',
+      text: '支付成功 ¥18.00 付款方式 余额宝 收款方 盒马', postedAt: '2026-12-26T13:40:05',
+    });
+    expect(again).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ source: 'alipay', channel: 'accessibility', type: 'expense', amount: 1800, merchant: '盒马' });
+  });
+
   it('银行短信事件按短信渠道进入待确认', async () => {
     const { db } = await setup();
     const outcome = processAutoEntryEvent(db, {
