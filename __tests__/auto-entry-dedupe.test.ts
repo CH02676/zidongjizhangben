@@ -62,6 +62,11 @@ describe('去重规则', () => {
     expect(isDuplicateCandidate(candidate({ externalId: null }), target({ externalId: 'wx-1' }), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
   });
 
+  it('同渠道同金额不按时间合并，跨渠道才按时间合并', () => {
+    expect(isDuplicateCandidate(candidate({ channel: 'notification' }), target({ channel: 'notification' }), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
+    expect(isDuplicateCandidate(candidate({ channel: 'accessibility' }), target({ channel: 'notification' }), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+  });
+
   it('来源为 manual/csv 的流水不参与去重', () => {
     expect(isDuplicateCandidate(candidate(), target({ source: 'manual' }), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
     expect(isDuplicateCandidate(candidate({ source: 'wechat' }), target({ source: 'csv' }), DEDUPE_TRANSACTION_WINDOW_MS)).toBe(false);

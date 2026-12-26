@@ -73,11 +73,20 @@ describe('AutoEntryListener', () => {
     expect(listTransactionsByRange(db, '2026-12-25T00:00:00', '2026-12-26T00:00:00')).toHaveLength(1);
   });
 
-  it('重复通知不重复入队也不提示', async () => {
+  it('同渠道同金额 90 秒内两次通知视为两笔并各自提示', async () => {
     const { db } = await setup();
     await render(<DbProvider db={db}><AutoEntryListener /></DbProvider>);
     await emit(nativeEvent());
     await emit(nativeEvent({ postedAt: new Date(2026, 11, 25, 12, 0, 30).getTime() }));
+    expect(listPendingEntries(db, 'pending')).toHaveLength(2);
+    expect(screen.getByText('已捕获 ¥12.50，请确认')).toBeTruthy();
+  });
+
+  it('同单号重复通知不重复入队也不提示', async () => {
+    const { db } = await setup();
+    await render(<DbProvider db={db}><AutoEntryListener /></DbProvider>);
+    await emit(nativeEvent({ text: '向美团付款¥12.50，交易单号 420000000001' }));
+    await emit(nativeEvent({ text: '向美团付款¥12.50，交易单号 420000000001', postedAt: new Date(2026, 11, 25, 12, 0, 30).getTime() }));
     expect(listPendingEntries(db, 'pending')).toHaveLength(1);
     expect(screen.queryByText(/已捕获/)).toBeNull();
   });

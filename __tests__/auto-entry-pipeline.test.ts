@@ -48,13 +48,20 @@ describe('自动记账流水线', () => {
     expect(listPendingEntries(db)).toHaveLength(0);
   });
 
-  it('90 秒内同金额同来源重复通知合并，超过 90 秒重新进入待确认', async () => {
+  it('同渠道同金额通知 90 秒内视为两笔，各自进入待确认', async () => {
     const { db } = await setup();
     processAutoEntryEvent(db, wechatEvent());
-    expect(processAutoEntryEvent(db, wechatEvent({ postedAt: '2026-12-25T12:00:30' }))).toEqual({ kind: 'ignored', reason: 'duplicate' });
-    expect(listPendingEntries(db, 'pending')).toHaveLength(1);
-    expect(processAutoEntryEvent(db, wechatEvent({ postedAt: '2026-12-25T12:02:00' }))).toMatchObject({ kind: 'pending' });
+    expect(processAutoEntryEvent(db, wechatEvent({ postedAt: '2026-12-25T12:00:30' }))).toMatchObject({ kind: 'pending' });
     expect(listPendingEntries(db, 'pending')).toHaveLength(2);
+  });
+
+  it('跨渠道同金额 90 秒内视为同一笔并补全信息', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, wechatEvent({ text: '已支付¥12.50', channel: 'notification' }));
+    expect(processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥12.50', channel: 'accessibility', postedAt: '2026-12-25T12:00:30' }))).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ merchant: '美团', channel: 'notification' });
   });
 
   it('同金额同对方 90 秒内不同单号视为两笔', async () => {
@@ -98,13 +105,13 @@ describe('自动记账流水线', () => {
     expect(listPendingEntries(db, 'pending')).toHaveLength(1);
   });
 
-  it('待确认先缺商户后补全：重复通知合并时保留更完整信息', async () => {
+  it('待确认先缺商户后补全：不同渠道重复通知合并时保留更完整信息', async () => {
     const { db } = await setup();
-    processAutoEntryEvent(db, wechatEvent({ text: '已支付¥12.50' }));
-    expect(processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥12.50', postedAt: '2026-12-25T12:00:30' }))).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    processAutoEntryEvent(db, wechatEvent({ text: '已支付¥12.50', channel: 'notification' }));
+    expect(processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥12.50', channel: 'accessibility', postedAt: '2026-12-25T12:00:30' }))).toEqual({ kind: 'ignored', reason: 'duplicate' });
     const pending = listPendingEntries(db, 'pending');
     expect(pending).toHaveLength(1);
-    expect(pending[0]).toMatchObject({ merchant: '美团' });
+    expect(pending[0]).toMatchObject({ merchant: '美团', channel: 'notification' });
   });
 
   it('命中 ignore 规则直接丢弃', async () => {

@@ -13,6 +13,7 @@ export interface DedupeCandidate {
   merchant: string | null;
   externalId: string | null;
   occurredAt: string;
+  channel?: string;
 }
 
 export interface DedupeTarget {
@@ -23,6 +24,7 @@ export interface DedupeTarget {
   merchant: string | null;
   externalId: string | null;
   occurredAt: string;
+  channel?: string;
 }
 
 /** 微信系 / 支付宝系 / 银行-SMS 系分开去重；manual、csv 返回 null（不参与去重）。 */
@@ -56,6 +58,8 @@ function timeDiffMs(a: string, b: string): number {
  */
 export function isDuplicateCandidate(candidate: DedupeCandidate, target: DedupeTarget, windowMs: number): boolean {
   if (candidate.externalId && target.externalId) return candidate.externalId === target.externalId;
+  // 时间窗口合并只用于跨渠道识别同一笔支付；同渠道同金额可能是接连发生的两笔真实支付。
+  if (candidate.channel && target.channel && candidate.channel === target.channel) return false;
   const group = sourceGroup(candidate.source);
   if (!group || sourceGroup(target.source) !== group) return false;
   if (target.type !== candidate.type) return false;
