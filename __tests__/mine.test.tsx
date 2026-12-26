@@ -51,4 +51,12 @@ describe('我的页', () => {
     await fireEvent.press(screen.getByText('导出与备份'));
     expect(mockNavigate).toHaveBeenCalledWith('/export');
   });
+
+  it('点击隐私中心与关于跳转对应页面', async () => {
+    await render(<MineScreen />);
+    await fireEvent.press(screen.getByText('隐私中心'));
+    expect(mockNavigate).toHaveBeenCalledWith('/privacy');
+    await fireEvent.press(screen.getByText('关于'));
+    expect(mockNavigate).toHaveBeenCalledWith('/about');
+  });
 });

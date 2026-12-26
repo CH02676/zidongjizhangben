@@ -12,6 +12,8 @@ const ITEMS = [
   { icon: '🏷️', label: '分类管理', href: '/categories' },
   { icon: '🤖', label: '自动记账', href: '/auto-entry' },
   { icon: '🧠', label: '规则管理', href: '/auto-rules' },
+  { icon: '🔒', label: '隐私中心', href: '/privacy' },
+  { icon: 'ℹ️', label: '关于', href: '/about' },
 ] as const;
 
 export default function MineScreen() {

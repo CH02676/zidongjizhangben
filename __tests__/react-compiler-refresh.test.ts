@@ -49,20 +49,22 @@ describe('React Compiler 下的列表刷新依赖', () => {
     ['src/app/auto-rules.tsx', 'loadAutoRulesView'],
     ['src/app/auto-entry-guide.tsx', 'loadAutoEntryGuideView'],
     ['src/app/recurring.tsx', 'loadRecurringView'],
+    ['src/app/privacy.tsx', 'loadPrivacySummary'],
   ])('%s 的 memo 缓存条件包含 revision', (relPath, loader) => {
     const code = compileWithReactCompiler(relPath);
     // 确认 React Compiler 确实生效
     expect(code).toContain('react/compiler-runtime');
 
-    const match = code.match(new RegExp('if\\(([^)]*)\\)\\{[^}]*\\b' + loader + '\\('));
-    expect(match).not.toBeNull();
+    const blocks = [...code.matchAll(/if\(([^)]*)\)\{([^}]*)\}/g)];
+    const match = blocks.find((b) => b[1].includes('!==revision') && (b[2].includes(`${loader})(`) || b[2].includes(`${loader}(`)));
+    expect(match).toBeTruthy();
     const condition = match![1];
     expect(condition).toContain('!==db');
     expect(condition).toContain('!==revision');
   });
 
-  it('导出与 CSV 导入页可通过 React Compiler 编译', () => {
-    for (const relPath of ['src/app/export.tsx', 'src/app/csv-import.tsx']) {
+  it('导出、CSV 导入、协议、隐私中心与关于页可通过 React Compiler 编译', () => {
+    for (const relPath of ['src/app/export.tsx', 'src/app/csv-import.tsx', 'src/app/legal.tsx', 'src/app/privacy.tsx', 'src/app/about.tsx', 'src/components/LegalGate.tsx']) {
       const code = compileWithReactCompiler(relPath);
       expect(code).toContain('react/compiler-runtime');
     }
