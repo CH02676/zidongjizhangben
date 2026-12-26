@@ -152,7 +152,7 @@ export default function AutoEntryScreen() {
           </Text>
         </View>
         <Text style={styles.hint}>
-          {`微信关闭「通知显示消息详情」时，付款通知只显示“1个联系人发来1条消息”，无法从通知识别金额。保持开启最稳妥；关闭时打开微信支付成功页或账单详情页，会尝试在本机内存截屏识别补记（截屏识别后立即回收，不保存截图与原文）。开启路径：${WECHAT_NOTICE_GUIDE_PATH}。`}
+          {`微信关闭「通知显示消息详情」时，付款通知只显示“1个联系人发来1条消息”，无法从通知识别金额。保持开启最稳妥；关闭时打开微信支付成功页、交易详情或退款详情页，会截屏并由 ML Kit 中文 OCR 在本机离线识别补记（截屏只在内存处理并立即回收，不保存截图与原文、不写日志、不联网）。开启路径：${WECHAT_NOTICE_GUIDE_PATH}。`}
         </Text>
         <Pressable accessibilityRole="button" accessibilityLabel="打开微信设置" style={styles.primaryBtn} onPress={onOpenWechat}>
           <Text style={styles.primaryText}>打开微信</Text>
@@ -176,7 +176,7 @@ export default function AutoEntryScreen() {
           <Text style={styles.label}>无障碍读取</Text>
           <Switch accessibilityLabel="无障碍读取开关" value={view.accessibilityChannel} onValueChange={(v) => setChannel('auto_entry_channel_accessibility', v)} />
         </View>
-        <Text style={styles.hint}>通知内容被隐藏或未弹出时，读取微信/支付宝支付与退款页面文本兜底；只在本机内存解析，不保存原文。</Text>
+        <Text style={styles.hint}>通知内容被隐藏或未弹出时，读取微信/支付宝支付与退款页面文本兜底；微信不暴露界面节点时由本机 ML Kit 中文 OCR 离线识别截屏文字（截屏立即回收）。只在本机内存解析，不保存页面原文、不保存截图、不写日志。</Text>
       </View>
 
       <View style={styles.card}>

@@ -117,9 +117,9 @@ export default function AutoEntryGuideScreen() {
           </Text>
         </View>
         <Text style={styles.desc}>
-          {`微信关闭「通知显示消息详情」时，付款通知只显示“1个联系人发来1条消息”，无法从通知识别金额。保持开启最稳妥；关闭时打开支付成功页或账单详情页也会尝试界面识别补记。开启路径：${WECHAT_NOTICE_GUIDE_PATH}。`}
+          {`微信关闭「通知显示消息详情」时，付款通知只显示“1个联系人发来1条消息”，无法从通知识别金额。保持开启最稳妥；关闭时打开支付成功页、交易详情或退款详情页也会截屏并由本机 ML Kit 中文 OCR 离线识别补记。开启路径：${WECHAT_NOTICE_GUIDE_PATH}。`}
         </Text>
-        <Text style={styles.privacy}>隐私承诺：界面文字只在内存解析；截屏仅在本机内存识别并立即回收，不保存截图与原文、不写日志。</Text>
+        <Text style={styles.privacy}>隐私承诺：界面文字只在内存解析；截屏仅在本机由 ML Kit 中文 OCR 离线识别并立即回收，不保存截图与原文、不写日志、不联网。</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="引导打开微信" style={styles.secondaryBtn} onPress={openWechat}>
           <Text style={styles.secondaryText}>打开微信</Text>
         </Pressable>
@@ -132,7 +132,7 @@ export default function AutoEntryGuideScreen() {
           <Text style={[styles.badge, { color: statusColor(accessibilityOk) }]}>{accessibilityOk ? '已开启' : '未开启'}</Text>
         </View>
         <Text style={styles.desc}>当通知内容被隐藏或没有弹出通知时，读取微信/支付宝支付与退款页面文本兜底；仅加载微信、支付宝。</Text>
-        <Text style={styles.privacy}>隐私承诺：只在本机内存解析，不写日志、不保存页面原文。</Text>
+        <Text style={styles.privacy}>隐私承诺：只在本机内存解析，不写日志、不保存页面原文；微信截屏识别由本机 ML Kit 中文 OCR 离线完成（截屏立即回收）。</Text>
         {!accessibilityOk ? (
           <Pressable accessibilityRole="button" accessibilityLabel="引导去开启无障碍" style={styles.primaryBtn} onPress={openAccessibility}>
             <Text style={styles.primaryText}>去开启无障碍服务</Text>
