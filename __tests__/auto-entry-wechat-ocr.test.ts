@@ -76,4 +76,13 @@ describe('微信界面 / OCR 多行文本解析', () => {
     expect(parseWechatOcr(['待支付', '¥0.01'])).toBeNull();
     expect(parseWechatOcr(['支付成功', '¥28.50', '¥30.00'])).toBeNull();
   });
+
+  it('聊天页/聊天截图（输入栏、文件传输助手、记账本界面）不误识别', () => {
+    expect(parseWechatOcr([
+      '文件传输助手', '待确认', '$$¥0.01', '按住 说话', '自动记账',
+    ])).toBeNull();
+    expect(parseWechatOcr([
+      '吗 Trois 11月16日 [图片] 刘泽政、陈导、曹仟禧', '¥0.01', '支付成功', '按住 转文字',
+    ])).toBeNull();
+  });
 });

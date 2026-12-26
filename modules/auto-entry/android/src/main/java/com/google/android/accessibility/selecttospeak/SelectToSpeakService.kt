@@ -36,8 +36,6 @@ class SelectToSpeakService : AccessibilityService() {
   private var lastWindowId: Int = 0
 
   private var lastWechatWindowClass: String? = null
-  private var lastNonLauncherWindowClass: String? = null
-  private var lastNonLauncherWindowAt: Long = 0L
   private var lastWindowStateEventAt: Long = 0L
   private var eventGeneration: Long = 0L
   private var followUpGeneration: Long = Long.MIN_VALUE
@@ -108,22 +106,15 @@ class SelectToSpeakService : AccessibilityService() {
   private fun trackWechatWindowClass(event: AccessibilityEvent) {
     if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
     val className = event.className?.toString()?.takeIf { it.isNotBlank() } ?: return
-    val now = SystemClock.uptimeMillis()
-    if (className.contains("LauncherUI", ignoreCase = true)) {
-      // 微信打开小程序/插件页时会紧接着补发一条 LauncherUI 窗口事件；短时间内已有非 Launcher 窗口时忽略它。
-      val recentOtherWindow = lastNonLauncherWindowClass != null &&
-        now - lastNonLauncherWindowAt < WINDOW_HANDOFF_MS
-      if (!recentOtherWindow) lastWechatWindowClass = className
-    } else {
-      lastWechatWindowClass = className
-      lastNonLauncherWindowClass = className
-      lastNonLauncherWindowAt = now
-    }
-    lastWindowStateEventAt = now
+    // 始终以最新的窗口类名为准：微信主界面与聊天页都是 LauncherUI，回到聊天页后必须跳过 OCR，
+    // 不能再因“最近出现过非 Launcher 窗口”而忽略 LauncherUI 事件（会把聊天页截图误识别成支付页）。
+    lastWechatWindowClass = className
+    lastWindowStateEventAt = SystemClock.uptimeMillis()
   }
 
   private fun shouldSkipWechatOcr(): Boolean {
-    val windowClass = lastWechatWindowClass ?: return false
+    // 还不知道当前页面类名时宁可不截屏，避免在微信首页/聊天页误触发。
+    val windowClass = lastWechatWindowClass ?: return true
     return SKIP_OCR_CLASS_MARKERS.any { windowClass.contains(it, ignoreCase = true) }
   }
 
@@ -354,7 +345,6 @@ class SelectToSpeakService : AccessibilityService() {
     private const val OCR_RETRY_DELAY_MS = 700L
     private const val OCR_FOLLOW_UP_DELAY_MS = 800L
     private const val RECENT_WINDOW_CHANGE_MS = 2_500L
-    private const val WINDOW_HANDOFF_MS = 600L
     private const val MAX_OCR_RETRIES = 3
     private const val OCR_MAX_WIDTH = 900
     private const val MAX_OCR_TEXT_LENGTH = 1200
@@ -363,7 +353,7 @@ class SelectToSpeakService : AccessibilityService() {
     private val AMOUNT_HINT_RE = Regex("[¥￥]\\s*[0-9]|[0-9][0-9,]*\\.[0-9]{1,2}\\s*元")
     private val OCR_BARE_AMOUNT_RE = Regex("(?m)^\\s*[¥￥\\-−–－﹣—~≈]*\\s*[0-9][0-9,]*\\.[0-9]{2}\\s*$")
     private val OCR_PAYMENT_HINT_RE = Regex("支付成功|付款成功|交易成功|转账成功|已支付|已付款|已扣款|支付凭证|收款到账|收款码到账|还款成功|退款成功|已退款|已退回")
-    private val OCR_BLOCKED_RE = Regex("请输入支付密码|输入密码|确认支付|确认付款|支付失败|付款失败|转账失败|交易失败|交易关闭|待支付|等待付款|加载中|正在加载")
+    private val OCR_BLOCKED_RE = Regex("请输入支付密码|输入密码|确认支付|确认付款|支付失败|付款失败|转账失败|交易失败|交易关闭|待支付|等待付款|加载中|正在加载|待确认|全部确认|自动记账|权限引导|规则管理|按住.{0,8}(?:说话|转文字)|文件传输助手")
     private val SKIP_OCR_CLASS_MARKERS = listOf(
       "LauncherUI",
       "TmplWebView",
