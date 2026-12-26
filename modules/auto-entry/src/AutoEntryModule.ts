@@ -16,6 +16,7 @@ type AutoEntryModuleEvents = {
 declare class AutoEntryModule extends NativeModule<AutoEntryModuleEvents> {
   getStatus(): { supported: boolean; enabled: boolean; connected?: boolean };
   drainEvents(): NativeAutoEntryEvent[];
+  requestNotificationRebind(): boolean;
   openNotificationListenerSettings(): boolean;
   isAccessibilityEnabled(): boolean;
   isAccessibilityConnected(): boolean;
@@ -36,6 +37,10 @@ export function getAutoEntryStatus(): { supported: boolean; enabled: boolean; co
 
 export function drainAutoEntryNativeEvents(): NativeAutoEntryEvent[] {
   return AutoEntry.drainEvents();
+}
+
+export function requestNotificationRebind(): boolean {
+  return AutoEntry.requestNotificationRebind();
 }
 
 export function openNotificationListenerSettings(): boolean {

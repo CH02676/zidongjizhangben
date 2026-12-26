@@ -14,10 +14,13 @@ const mockReadStatus = jest.fn();
 const mockReadAccessibilityEnabled = jest.fn();
 const mockReadAccessibilityConnected = jest.fn();
 
+const mockRequestRebind = jest.fn();
+
 jest.mock('../src/lib/auto-entry', () => ({
   readAutoEntryStatus: () => mockReadStatus(),
   readAccessibilityEnabled: () => mockReadAccessibilityEnabled(),
   readAccessibilityConnected: () => mockReadAccessibilityConnected(),
+  requestNotificationRebind: () => mockRequestRebind(),
 }));
 
 jest.mock('expo-router', () => ({
@@ -37,6 +40,7 @@ describe('账单首页', () => {
     mockReadStatus.mockReset().mockReturnValue({ loaded: true, supported: true, enabled: false });
     mockReadAccessibilityEnabled.mockReset().mockReturnValue(false);
     mockReadAccessibilityConnected.mockReset().mockReturnValue(false);
+    mockRequestRebind.mockReset().mockReturnValue(true);
   });
 
   it('有流水时按日分组渲染分类、备注与金额', async () => {
@@ -216,11 +220,13 @@ describe('账单首页', () => {
     expect(screen.queryByText(/笔待确认/)).toBeNull();
   });
 
-  it('通知监听已授权但断开时显示服务掉线条，点击恢复进入自动记账页', async () => {
+  it('通知监听已授权但断开时显示服务掉线条，主动请求重新绑定，点击恢复进入自动记账页', async () => {
     const { db } = await createTestDb();
     mockReadStatus.mockReturnValue({ loaded: true, supported: true, enabled: true, connected: false });
     await render(<DbProvider db={db}><BillHomeScreen /></DbProvider>);
     expect(screen.getByText('自动记账服务已断开，点击恢复')).toBeTruthy();
+    await act(() => { mockFocusCallback?.(); });
+    expect(mockRequestRebind).toHaveBeenCalled();
     await fireEvent.press(screen.getByLabelText('自动记账服务已断开'));
     expect(mockNavigate).toHaveBeenCalledWith('/auto-entry');
   });

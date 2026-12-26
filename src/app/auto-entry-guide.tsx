@@ -101,6 +101,9 @@ export default function AutoEntryGuideScreen() {
         </View>
         <Text style={styles.desc}>记账本通过系统通知使用权识别微信、支付宝、银行 App 与常用消费类 App 的付款通知。</Text>
         <Text style={styles.privacy}>隐私承诺：只在本机内存解析，不保存通知原文，不联网。</Text>
+        {status.connected === false ? (
+          <Text style={styles.privacy}>检测到通知监听未连接：应用回到前台时会自动尝试重新连接；若仍显示未连接，请到系统设置里关闭再重新开启「通知使用权」。</Text>
+        ) : null}
         {!status.enabled ? (
           <Pressable accessibilityRole="button" accessibilityLabel="引导去开启通知" style={styles.primaryBtn} onPress={openNotification}>
             <Text style={styles.primaryText}>去开启通知使用权</Text>
@@ -146,7 +149,7 @@ export default function AutoEntryGuideScreen() {
           <Text style={styles.cardTitle}>后台保活</Text>
           <Text style={[styles.badge, { color: statusColor(keepAliveOk) }]}>{keepAliveOk ? '已开启' : '待设置'}</Text>
         </View>
-        <Text style={styles.desc}>允许后台运行并关闭电池优化、允许自启动，降低监听服务被系统回收的概率。</Text>
+        <Text style={styles.desc}>允许后台运行并关闭电池优化、允许自启动，降低监听服务被系统回收的概率。小米/红米（MIUI）上滑清理后台会关闭无障碍服务：请在最近任务里长按或下拉记账本卡片选择「锁定」，并把省电策略设为「无限制」。</Text>
         <View style={styles.row}>
           <Text style={styles.label}>前台服务</Text>
           <Text style={[styles.value, { color: statusColor(keepAliveRunning) }]}>{keepAliveRunning ? '运行中' : '未运行'}</Text>

@@ -81,6 +81,10 @@ class AutoEntryModule : Module() {
       AutoEntryEventBus.drain()
     }
 
+    Function("requestNotificationRebind") {
+      AutoEntryNotificationListener.requestRebind(this@AutoEntryModule.appContext.reactContext)
+    }
+
     Function("isAccessibilityEnabled") {
       SelectToSpeakService.isServiceEnabled(this@AutoEntryModule.appContext.reactContext)
     }

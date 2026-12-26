@@ -21,6 +21,12 @@ class AutoEntryKeepAliveService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    super.onTaskRemoved(rootIntent)
+    // 从最近任务划掉时尝试重新拉起前台服务；部分系统（如 MIUI 未锁定后台）会直接强停，需用户锁定后台。
+    start(this)
+  }
+
   override fun onDestroy() {
     running = false
     super.onDestroy()

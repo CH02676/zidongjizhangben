@@ -52,6 +52,20 @@ class AutoEntryNotificationListener : NotificationListenerService() {
     var connected: Boolean = false
       private set
 
+    /**
+     * 请求系统重新绑定通知监听。部分机型（如 MIUI）在后台被清理或覆盖安装后不会自动重绑，
+     * 应用在前台时主动调用 requestRebind 可恢复监听。
+     */
+    fun requestRebind(context: Context?): Boolean {
+      if (context == null) return false
+      return try {
+        NotificationListenerService.requestRebind(ComponentName(context, AutoEntryNotificationListener::class.java))
+        true
+      } catch (_: Throwable) {
+        false
+      }
+    }
+
     /** 读取系统「通知使用权」白名单，判断本应用的监听服务是否已开启。 */
     fun isListenerEnabled(context: Context?): Boolean {
       if (context == null) return false

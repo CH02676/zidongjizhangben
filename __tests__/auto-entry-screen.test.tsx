@@ -29,6 +29,7 @@ jest.mock('../src/lib/auto-entry', () => ({
   readIgnoringBatteryOptimizations: jest.fn(),
   openBatteryOptimizationSettings: jest.fn(),
   openAutoStartSettings: jest.fn(),
+  requestNotificationRebind: jest.fn(),
 }));
 
 const mockReadStatus = autoEntryLib.readAutoEntryStatus as jest.Mock;
@@ -112,6 +113,18 @@ describe('自动记账页', () => {
     await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
     expect(screen.getByText('无障碍已开启')).toBeTruthy();
     expect(screen.queryByLabelText('去开启无障碍')).toBeNull();
+  });
+
+  it('通知监听已开启但未连接时显示「已开启 · 未连接」并可手动重新连接', async () => {
+    const { db } = await createTestDb();
+    const mockRebind = (autoEntryLib as unknown as { requestNotificationRebind: jest.Mock }).requestNotificationRebind;
+    mockRebind.mockReset().mockReturnValue(true);
+    mockReadStatus.mockReturnValue({ loaded: true, supported: true, enabled: true, connected: false });
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.getByText('已开启 · 未连接')).toBeTruthy();
+    expect(mockRebind).toHaveBeenCalled();
+    await fireEvent.press(screen.getByLabelText('重新连接通知监听'));
+    expect(mockRebind.mock.calls.length).toBeGreaterThanOrEqual(1);
   });
 
   it('已开启时显示「已开启」，展示待确认数量并可跳转待确认与规则管理', async () => {

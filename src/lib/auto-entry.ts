@@ -13,6 +13,7 @@ export type AutoEntryStatus = {
 interface AutoEntryNativeModule {
   getAutoEntryStatus?: () => { supported: boolean; enabled: boolean; connected?: boolean };
   drainAutoEntryNativeEvents?: () => NativeAutoEntryEvent[];
+  requestNotificationRebind?: () => boolean;
   openNotificationListenerSettings?: () => boolean;
   isAccessibilityEnabled?: () => boolean;
   isAccessibilityConnected?: () => boolean;
@@ -51,6 +52,17 @@ export function readAutoEntryStatus(): AutoEntryStatus {
       enabled: false,
       error: error instanceof Error ? error.message : String(error),
     };
+  }
+}
+
+/** 请求系统重新绑定通知监听（MIUI 后台清理/覆盖安装后不会自动重绑，应用前台时调用）；不可用时返回 false。 */
+export function requestNotificationRebind(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.requestNotificationRebind) return false;
+  try {
+    return Boolean(mod.requestNotificationRebind());
+  } catch {
+    return false;
   }
 }
 

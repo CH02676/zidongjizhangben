@@ -2,6 +2,7 @@ type MockState = {
   throwOnRequire?: Error;
   status?: () => { supported: boolean; enabled: boolean };
   drain?: () => unknown;
+  rebind?: () => boolean;
   open?: () => boolean;
   accessibility?: () => boolean;
   accessibilityConnected?: () => boolean;
@@ -22,6 +23,7 @@ jest.mock('../modules/auto-entry', () => {
   return {
     getAutoEntryStatus: () => (mockState.status ?? (() => ({ supported: true, enabled: true })))(),
     drainAutoEntryNativeEvents: () => (mockState.drain ?? (() => []))(),
+    requestNotificationRebind: () => (mockState.rebind ?? (() => true))(),
     openNotificationListenerSettings: () => (mockState.open ?? (() => true))(),
     isAccessibilityEnabled: () => (mockState.accessibility ?? (() => true))(),
     isAccessibilityConnected: () => (mockState.accessibilityConnected ?? (() => true))(),
@@ -38,7 +40,7 @@ jest.mock('../modules/auto-entry', () => {
 });
 
 import {
-  drainAutoEntryEvents, openAccessibilitySettings, openAutoStartSettings,
+  drainAutoEntryEvents, openAccessibilitySettings, openAutoStartSettings, requestNotificationRebind,
   openBatteryOptimizationSettings, openNotificationListenerSettings, openWechatApp,
   readAccessibilityConnected, readAccessibilityEnabled, readAutoEntryStatus,
   readIgnoringBatteryOptimizations, readKeepAliveRunning,
@@ -55,6 +57,7 @@ describe('auto-entry 原生桥', () => {
     delete mockState.throwOnRequire;
     delete mockState.status;
     delete mockState.drain;
+    delete mockState.rebind;
     delete mockState.open;
     delete mockState.accessibility;
     delete mockState.accessibilityConnected;
@@ -104,6 +107,16 @@ describe('auto-entry 原生桥', () => {
     expect(openWechatApp()).toBe(false);
     mockState.openWechat = () => { throw new Error('boom'); };
     expect(openWechatApp()).toBe(false);
+  });
+
+  it('requestNotificationRebind 透传布尔值，异常或缺失返回 false', () => {
+    expect(requestNotificationRebind()).toBe(true);
+    mockState.rebind = () => false;
+    expect(requestNotificationRebind()).toBe(false);
+    mockState.rebind = () => { throw new Error('boom'); };
+    expect(requestNotificationRebind()).toBe(false);
+    mockState.throwOnRequire = new Error('missing');
+    expect(requestNotificationRebind()).toBe(false);
   });
 
   it('drainAutoEntryEvents 返回事件数组，异常、非数组或缺失返回空数组', () => {

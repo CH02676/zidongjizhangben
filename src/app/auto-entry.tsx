@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useDb } from '@/db/DbProvider';
@@ -8,7 +8,7 @@ import type { AppDb } from '@/db/types';
 import {
   openAccessibilitySettings, openAutoStartSettings, openBatteryOptimizationSettings,
   openNotificationListenerSettings, openWechatApp, readAccessibilityEnabled, readAccessibilityConnected,
-  readAutoEntryStatus, readIgnoringBatteryOptimizations, readKeepAliveRunning, type AutoEntryStatus,
+  readAutoEntryStatus, readIgnoringBatteryOptimizations, readKeepAliveRunning, requestNotificationRebind, type AutoEntryStatus,
 } from '@/lib/auto-entry';
 import { WECHAT_NOTICE_GUIDE_PATH, WECHAT_NOTICE_HIDDEN_SETTING } from '@/features/auto-entry/wechat-notice';
 import { errorMessage } from '@/lib/errors';
@@ -46,6 +46,8 @@ export default function AutoEntryScreen() {
   const [keepAliveRunning, setKeepAliveRunning] = useState(() => readKeepAliveRunning());
   const [batteryIgnored, setBatteryIgnored] = useState(() => readIgnoringBatteryOptimizations());
   const [settingError, setSettingError] = useState('');
+  const [reconnectMessage, setReconnectMessage] = useState('');
+  const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refreshStatus = useCallback(() => {
     setStatus(readAutoEntryStatus());
@@ -55,10 +57,36 @@ export default function AutoEntryScreen() {
     setBatteryIgnored(readIgnoringBatteryOptimizations());
   }, []);
 
+  useEffect(() => () => {
+    if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
+  }, []);
+
+  const requestRebindAndRefresh = useCallback(() => {
+    if (typeof requestNotificationRebind !== 'function') return false;
+    const ok = requestNotificationRebind();
+    if (!ok) return false;
+    if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
+    reconnectTimer.current = setTimeout(() => {
+      reconnectTimer.current = null;
+      refreshStatus();
+    }, 1200);
+    return true;
+  }, [refreshStatus]);
+
+  const onReconnectListener = () => {
+    const ok = requestRebindAndRefresh();
+    setReconnectMessage(ok ? '正在重新连接通知监听…' : '当前环境不支持自动重连，请在系统设置中关闭再开启通知使用权');
+  };
+
   useFocusEffect(useCallback(() => {
     bumpRevision();
     refreshStatus();
-  }, [bumpRevision, refreshStatus]));
+    const current = readAutoEntryStatus();
+    if (current.loaded && current.enabled && current.connected === false) {
+      setReconnectMessage('通知监听未连接，正在尝试重新连接…');
+      requestRebindAndRefresh();
+    }
+  }, [bumpRevision, refreshStatus, requestRebindAndRefresh]));
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
@@ -119,7 +147,14 @@ export default function AutoEntryScreen() {
     }
   };
 
-  const statusText = !status.supported ? '当前环境不支持通知监听' : status.enabled ? '已开启' : '未开启';
+  const listenerDisconnected = status.supported && status.enabled && status.connected === false;
+  const statusText = !status.supported
+    ? '当前环境不支持通知监听'
+    : !status.enabled
+      ? '未开启'
+      : listenerDisconnected
+        ? '已开启 · 未连接'
+        : '已开启';
   const accessibilityOk = accessibilityEnabled && accessibilityConnected;
 
   return (
@@ -134,6 +169,14 @@ export default function AutoEntryScreen() {
           <Pressable accessibilityRole="button" accessibilityLabel="去开启" style={styles.primaryBtn} onPress={onOpenSettings}>
             <Text style={styles.primaryText}>去开启通知使用权</Text>
           </Pressable>
+        ) : null}
+        {listenerDisconnected ? (
+          <>
+            <Pressable accessibilityRole="button" accessibilityLabel="重新连接通知监听" style={styles.primaryBtn} onPress={onReconnectListener}>
+              <Text style={styles.primaryText}>重新连接通知监听</Text>
+            </Pressable>
+            {reconnectMessage ? <Text style={styles.hint}>{reconnectMessage}</Text> : null}
+          </>
         ) : null}
         <View style={styles.row}>
           <Text style={styles.label}>通知监听捕获</Text>
@@ -201,7 +244,7 @@ export default function AutoEntryScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="去设置自启动" style={styles.secondaryBtn} onPress={onOpenAutoStart}>
           <Text style={styles.secondaryText}>设置自启动</Text>
         </Pressable>
-        <Text style={styles.hint}>开启保活可降低监听服务被系统回收的概率；部分机型需在自启动管理里允许本应用。</Text>
+        <Text style={styles.hint}>开启保活可降低监听服务被系统回收的概率；部分机型需在自启动管理里允许本应用。小米/红米（MIUI）上滑清理后台会关闭无障碍服务，请在最近任务里长按或下拉记账本卡片选择「锁定」，并把省电策略设为「无限制」。</Text>
       </View>
 
       <View style={styles.card}>

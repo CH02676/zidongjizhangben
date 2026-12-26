@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 import { useDb } from '../../db/DbProvider';
 import { getSetting } from '../../db/repositories/settings';
 import {
-  drainAutoEntryEvents, startKeepAlive, subscribeAutoEntryEvents, type NativeAutoEntryEvent,
+  drainAutoEntryEvents, readAutoEntryStatus, requestNotificationRebind, startKeepAlive,
+  subscribeAutoEntryEvents, type NativeAutoEntryEvent,
 } from '../../lib/auto-entry';
 import { formatYuan } from '../../lib/money';
 import { useLedgerStore } from '../../stores/ledger';
@@ -13,6 +14,7 @@ import { processAutoEntryEvent } from './pipeline';
 import type { AutoEntryEvent, PipelineOutcome } from './types';
 
 const TOAST_DURATION_MS = 2500;
+const REBIND_RETRY_DELAY_MS = 1500;
 
 const CHANNEL_SETTING_KEYS = {
   notification: 'auto_entry_channel_notification',
@@ -78,10 +80,27 @@ export function AutoEntryListener() {
   useEffect(() => {
     mountedRef.current = true;
     startKeepAlive();
+    // MIUI 在后台清理或覆盖安装后不会自动重绑通知监听；应用回到前台时主动请求系统重新绑定。
+    const tryRebind = () => {
+      if (typeof readAutoEntryStatus !== 'function' || typeof requestNotificationRebind !== 'function') return;
+      try {
+        const status = readAutoEntryStatus();
+        if (status.loaded && status.enabled && status.connected === false) requestNotificationRebind();
+      } catch {
+        // 重新绑定失败不影响已有事件处理
+      }
+    };
+    tryRebind();
+    const rebindTimer = setTimeout(tryRebind, REBIND_RETRY_DELAY_MS);
+    const appStateSub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') tryRebind();
+    });
     drainAutoEntryEvents().forEach(handleEvent);
     const subscription = subscribeAutoEntryEvents(handleEvent);
     return () => {
       mountedRef.current = false;
+      clearTimeout(rebindTimer);
+      appStateSub.remove();
       if (timerRef.current) clearTimeout(timerRef.current);
       subscription.remove();
     };

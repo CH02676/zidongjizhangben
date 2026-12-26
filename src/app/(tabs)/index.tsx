@@ -8,7 +8,7 @@ import { TransactionRow } from '@/components/TransactionRow';
 import { useDb } from '@/db/DbProvider';
 import { countPendingEntries } from '@/db/repositories/pendingEntries';
 import { deleteTransaction, getMonthSummary, getTransaction, listTransactionsByRange, restoreTransaction } from '@/db/repositories/transactions';
-import { readAccessibilityConnected, readAccessibilityEnabled, readAutoEntryStatus } from '@/lib/auto-entry';
+import { readAccessibilityConnected, readAccessibilityEnabled, readAutoEntryStatus, requestNotificationRebind } from '@/lib/auto-entry';
 import type { AppDb, Transaction, TransactionListItem } from '@/db/types';
 import { groupTransactionsByDay, type DayGroup } from '@/features/transactions/groupByDay';
 import { formatDayTitle, formatMonthTitle, monthKeyOf, monthRange, shiftMonth, toLocalIso } from '@/lib/date';
@@ -66,6 +66,7 @@ export default function BillHomeScreen() {
   const [serviceDown, setServiceDown] = useState(() => computeServiceDown());
   const [undoTarget, setUndoTarget] = useState<Transaction | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const statusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const UNDO_DURATION_MS = 5000;
 
   const clearUndoTimer = useCallback(() => {
@@ -75,7 +76,12 @@ export default function BillHomeScreen() {
     }
   }, []);
 
-  useEffect(() => clearUndoTimer, [clearUndoTimer]);
+  useEffect(() => {
+    return () => {
+      clearUndoTimer();
+      if (statusTimer.current) clearTimeout(statusTimer.current);
+    };
+  }, [clearUndoTimer]);
 
   const onDeleteRow = (item: TransactionListItem) => {
     const row = getTransaction(db, item.id);
@@ -111,6 +117,18 @@ export default function BillHomeScreen() {
 
   const refreshServiceStatus = useCallback(() => {
     setServiceDown(computeServiceDown());
+    // 通知监听已授权但未连接（MIUI 后台清理/覆盖安装后常见）：前台主动请求重新绑定并稍后刷新状态。
+    const listener = readAutoEntryStatus();
+    if (
+      listener.loaded && listener.enabled && listener.connected === false
+      && typeof requestNotificationRebind === 'function' && requestNotificationRebind()
+    ) {
+      if (statusTimer.current) clearTimeout(statusTimer.current);
+      statusTimer.current = setTimeout(() => {
+        statusTimer.current = null;
+        setServiceDown(computeServiceDown());
+      }, 1200);
+    }
   }, []);
 
   useFocusEffect(
