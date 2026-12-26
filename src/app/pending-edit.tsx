@@ -75,12 +75,11 @@ export default function PendingEditScreen() {
       }
     }
     savedRef.current = true;
+    const payload = isTransfer
+      ? { categoryId: null, accountId, toAccountId }
+      : { categoryId, accountId, toAccountId: null };
     try {
-      confirmPendingEntry(db, pending.id, {
-        categoryId: isTransfer ? null : categoryId,
-        accountId,
-        toAccountId: isTransfer ? toAccountId : null,
-      });
+      confirmPendingEntry(db, pending.id, payload);
       bumpRevision();
       router.back();
     } catch (e) {
