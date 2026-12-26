@@ -1,0 +1,91 @@
+type MockState = {
+  throwOnRequire?: Error;
+  status?: () => { supported: boolean; enabled: boolean };
+  drain?: () => unknown;
+  open?: () => boolean;
+  subscribe?: (listener: (event: unknown) => void) => { remove: () => void };
+};
+
+const mockState: MockState = {};
+
+jest.mock('../modules/auto-entry', () => {
+  if (mockState.throwOnRequire) throw mockState.throwOnRequire;
+  return {
+    getAutoEntryStatus: () => (mockState.status ?? (() => ({ supported: true, enabled: true })))(),
+    drainAutoEntryNativeEvents: () => (mockState.drain ?? (() => []))(),
+    openNotificationListenerSettings: () => (mockState.open ?? (() => true))(),
+    subscribeAutoEntryNativeEvents: (listener: (event: unknown) => void) =>
+      (mockState.subscribe ?? (() => ({ remove: () => {} })))(listener),
+  };
+});
+
+import {
+  drainAutoEntryEvents, openNotificationListenerSettings, readAutoEntryStatus,
+  subscribeAutoEntryEvents, type NativeAutoEntryEvent,
+} from '../src/lib/auto-entry';
+
+const event: NativeAutoEntryEvent = {
+  packageName: 'com.tencent.mm', title: '微信支付', text: '已支付¥12.00', postedAt: 1798179820938, key: 'k1',
+};
+
+describe('auto-entry 原生桥', () => {
+  beforeEach(() => {
+    jest.resetModules();
+    delete mockState.throwOnRequire;
+    delete mockState.status;
+    delete mockState.drain;
+    delete mockState.open;
+    delete mockState.subscribe;
+  });
+
+  it('drainAutoEntryEvents 返回事件数组，异常、非数组或缺失返回空数组', () => {
+    mockState.drain = () => [event];
+    expect(drainAutoEntryEvents()).toEqual([event]);
+    mockState.drain = () => { throw new Error('boom'); };
+    expect(drainAutoEntryEvents()).toEqual([]);
+    mockState.drain = () => 'not-array';
+    expect(drainAutoEntryEvents()).toEqual([]);
+    mockState.throwOnRequire = new Error('missing');
+    expect(drainAutoEntryEvents()).toEqual([]);
+  });
+
+  it('openNotificationListenerSettings 透传布尔值，异常或缺失返回 false', () => {
+    expect(openNotificationListenerSettings()).toBe(true);
+    mockState.open = () => false;
+    expect(openNotificationListenerSettings()).toBe(false);
+    mockState.open = () => { throw new Error('no activity'); };
+    expect(openNotificationListenerSettings()).toBe(false);
+    mockState.throwOnRequire = new Error('missing');
+    expect(openNotificationListenerSettings()).toBe(false);
+  });
+
+  it('subscribeAutoEntryEvents 转发事件并支持取消订阅', () => {
+    const remove = jest.fn();
+    const listeners: ((event: unknown) => void)[] = [];
+    mockState.subscribe = (listener) => { listeners.push(listener); return { remove }; };
+    const received: NativeAutoEntryEvent[] = [];
+    const subscription = subscribeAutoEntryEvents((e) => received.push(e));
+    listeners[0](event);
+    expect(received).toEqual([event]);
+    subscription.remove();
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('原生模块缺失或订阅/取消订阅抛错时都安全降级', () => {
+    mockState.throwOnRequire = new Error('missing');
+    expect(() => subscribeAutoEntryEvents(() => {})).not.toThrow();
+    delete mockState.throwOnRequire;
+    mockState.subscribe = () => { throw new Error('subscribe failed'); };
+    const broken = subscribeAutoEntryEvents(() => {});
+    expect(() => broken.remove()).not.toThrow();
+    mockState.subscribe = () => ({ remove: () => { throw new Error('remove failed'); } });
+    const brokenRemove = subscribeAutoEntryEvents(() => {});
+    expect(() => brokenRemove.remove()).not.toThrow();
+  });
+
+  it('readAutoEntryStatus 保持既有行为并读取新状态', () => {
+    expect(readAutoEntryStatus()).toEqual({ loaded: true, supported: true, enabled: true });
+    mockState.status = () => ({ supported: true, enabled: false });
+    expect(readAutoEntryStatus()).toEqual({ loaded: true, supported: true, enabled: false });
+  });
+});

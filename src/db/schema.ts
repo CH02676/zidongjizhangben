@@ -75,3 +75,45 @@ export const budgets = sqliteTable(
   },
   (t) => [index('idx_budgets_month').on(t.month)],
 );
+
+export const pendingEntries = sqliteTable(
+  'pending_entries',
+  {
+    id: text('id').primaryKey(),
+    source: text('source', { enum: ['wechat', 'alipay', 'bank', 'sms', 'app'] }).notNull(),
+    channel: text('channel', { enum: ['notification', 'accessibility', 'sms'] }).notNull(),
+    type: text('type', { enum: ['expense', 'income', 'transfer'] }).notNull(),
+    amount: integer('amount').notNull(),
+    merchant: text('merchant'),
+    occurredAt: text('occurred_at').notNull(),
+    externalId: text('external_id'),
+    categoryHint: text('category_hint'),
+    status: text('status', { enum: ['pending', 'confirmed', 'ignored'] }).notNull().default('pending'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('idx_pending_entries_status').on(t.status),
+    index('idx_pending_entries_occurred_at').on(t.occurredAt),
+  ],
+);
+
+export const autoImportRules = sqliteTable(
+  'auto_import_rules',
+  {
+    id: text('id').primaryKey(),
+    source: text('source', { enum: ['wechat', 'alipay', 'bank', 'sms', 'app', 'any'] }).notNull(),
+    matchType: text('match_type', { enum: ['merchant', 'keyword'] }).notNull(),
+    matchValue: text('match_value').notNull(),
+    categoryId: text('category_id'),
+    accountId: text('account_id'),
+    ignore: integer('ignore', { mode: 'boolean' }).notNull().default(false),
+    hitCount: integer('hit_count').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_auto_import_rules_source_type_value').on(t.source, t.matchType, t.matchValue),
+    index('idx_auto_import_rules_match_value').on(t.matchValue),
+  ],
+);

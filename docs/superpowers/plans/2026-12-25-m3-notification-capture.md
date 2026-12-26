@@ -1,6 +1,6 @@
 # M3 通知监听与自动记账 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 交付通知监听自动记账闭环：原生 `NotificationListenerService` 采集微信/支付宝/银行 App 通知 → 纯函数解析器 → 去重 → 规则匹配（忽略/自动落账）→ 未命中进入待确认 → 待确认页确认/修改/忽略/批量确认 → 规则学习与规则管理；首页待确认入口条；捕获轻提示；自动记账状态页。
 
@@ -105,7 +105,7 @@ README.md                           M3 说明与真机验收清单
 - Produces 交易仓储：`TransactionInput` 增加可选字段 `source?`、`externalId?`、`merchant?`、`status?`、`relatedId?`；`getTransactionByExternalId(db, externalId): Transaction | null`；`setTransactionStatus(db, id, status): void`
 - 说明：`pending_entries` 比设计文档多一列 `category_hint`（解析得到的分类名提示，如「转账与往来」「退款」），用于确认时的默认分类与待确认展示；仍不存任何原文
 
-- [ ] **Step 1: 在 src/db/schema.ts 末尾追加两张表**
+- [x] **Step 1: 在 src/db/schema.ts 末尾追加两张表**
 
 在 `schema.ts` 的 import 中已包含 `index, integer, sqliteTable, text, uniqueIndex`，无需新增 import。在 `budgets` 定义后追加：
 
@@ -153,7 +153,7 @@ export const autoImportRules = sqliteTable(
 );
 ```
 
-- [ ] **Step 2: 在 src/db/types.ts 追加类型并扩展 TransactionInput**
+- [x] **Step 2: 在 src/db/types.ts 追加类型并扩展 TransactionInput**
 
 把 `TransactionInput` 替换为：
 
@@ -233,7 +233,7 @@ export interface AutoImportRuleInput {
 }
 ```
 
-- [ ] **Step 3: 扩展 src/db/repositories/transactions.ts**
+- [x] **Step 3: 扩展 src/db/repositories/transactions.ts**
 
 在 `TRANSACTION_TYPES` 常量下方新增：
 
@@ -288,7 +288,7 @@ export function setTransactionStatus(db: AppDb, id: string, status: string): voi
 }
 ```
 
-- [ ] **Step 4: 生成迁移**
+- [x] **Step 4: 生成迁移**
 
 Run:
 ```bash
@@ -298,7 +298,7 @@ npx drizzle-kit generate --name auto_import
 ```
 Expected: 新增 `drizzle/0002_auto_import.sql`（含 `CREATE TABLE pending_entries`、`CREATE TABLE auto_import_rules`、两个 pending 索引、`CREATE UNIQUE INDEX uq_auto_import_rules_source_type_value`、`idx_auto_import_rules_match_value`）；生成 `drizzle/meta/0002_snapshot.json`；`drizzle/meta/_journal.json` 与 `drizzle/migrations.js` 包含 `m0002`。若 drizzle-kit 未自动更新 `drizzle/migrations.js`，按现有格式补上 `import m0002 from './0002_auto_import.sql';` 与 `m0002`。
 
-- [ ] **Step 5: 更新迁移测试**
+- [x] **Step 5: 更新迁移测试**
 
 把 `__tests__/db-migrate.test.ts` 的第一个用例替换为：
 
@@ -320,7 +320,7 @@ Expected: 新增 `drizzle/0002_auto_import.sql`（含 `CREATE TABLE pending_entr
   });
 ```
 
-- [ ] **Step 6: 写交易仓储扩展的失败测试**
+- [x] **Step 6: 写交易仓储扩展的失败测试**
 
 创建 `__tests__/transactions-auto-fields.test.ts`：
 
@@ -381,7 +381,7 @@ describe('transactions 自动记账字段', () => {
 });
 ```
 
-- [ ] **Step 7: 运行测试与类型检查并提交**
+- [x] **Step 7: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/db-migrate.test.ts __tests__/transactions-auto-fields.test.ts __tests__/transactions-repo.test.ts && npm run typecheck`
 Expected: 全部 PASS，typecheck 退出码 0（既有的 `expense-analysis` 等测试若不涉及新字段应仍然通过；`createTransaction` 旧行为不变）
@@ -414,7 +414,7 @@ git add -A && git commit -m "feat: 添加待确认与自动导入规则表及迁
   - `incrementAutoImportRuleHit(db, id): void`
   - `deleteAutoImportRule(db, id): void`
 
-- [ ] **Step 1: 写 pendingEntries 仓储测试**
+- [x] **Step 1: 写 pendingEntries 仓储测试**
 
 创建 `__tests__/pending-entries-repo.test.ts`：
 
@@ -485,12 +485,12 @@ describe('pendingEntries 仓库', () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `npx jest __tests__/pending-entries-repo.test.ts`
 Expected: FAIL，找不到模块 `../src/db/repositories/pendingEntries`
 
-- [ ] **Step 3: 实现 src/db/repositories/pendingEntries.ts**
+- [x] **Step 3: 实现 src/db/repositories/pendingEntries.ts**
 
 ```ts
 import { asc, desc, eq, sql } from 'drizzle-orm';
@@ -572,7 +572,7 @@ export function enrichPendingEntry(db: AppDb, id: string, patch: PendingEntryEnr
 }
 ```
 
-- [ ] **Step 4: 写 autoImportRules 仓储测试**
+- [x] **Step 4: 写 autoImportRules 仓储测试**
 
 创建 `__tests__/auto-import-rules-repo.test.ts`：
 
@@ -646,12 +646,12 @@ describe('autoImportRules 仓库', () => {
 });
 ```
 
-- [ ] **Step 5: 运行确认失败**
+- [x] **Step 5: 运行确认失败**
 
 Run: `npx jest __tests__/auto-import-rules-repo.test.ts`
 Expected: FAIL，找不到模块
 
-- [ ] **Step 6: 实现 src/db/repositories/autoImportRules.ts**
+- [x] **Step 6: 实现 src/db/repositories/autoImportRules.ts**
 
 ```ts
 import { and, desc, eq } from 'drizzle-orm';
@@ -754,7 +754,7 @@ export function deleteAutoImportRule(db: AppDb, id: string): void {
 
 注意：`assertRuleInput` 返回校验后的 `matchValue`，`upsertAutoImportRule` 用它作为唯一键值；`upsert` 时 `ignore` 规则不校验 categoryId/accountId（会被清空）。测试里 `upsert` 的 `source: 'bad' as never` 会先抛「来源不正确」。
 
-- [ ] **Step 7: 运行测试与类型检查并提交**
+- [x] **Step 7: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/pending-entries-repo.test.ts __tests__/auto-import-rules-repo.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
@@ -779,7 +779,7 @@ git add -A && git commit -m "feat: 添加待确认与自动导入规则仓储"
 - Produces `alipay.ts`：`parseAlipayEvent(input: ParserInput): ParsedCandidate | null`（标题匹配 `/支付宝|付款成功|收款到账|转账成功|退款/`）
 - 说明：本人账户关键词判定做了语境收敛（避免把「信用卡消费」「花呗付款」误判为转账）：「还款/提现/余额宝/零钱通/本人」直接命中；「花呗」仅在不含「花呗付款/花呗支付/花呗消费」时命中；「信用卡」仅在同时出现「转账/转入/转出/充值」时命中（`信用卡还款` 由「还款」命中）
 
-- [ ] **Step 1: 创建 src/features/auto-entry/types.ts**
+- [x] **Step 1: 创建 src/features/auto-entry/types.ts**
 
 ```ts
 import type { PendingEntryType } from '../../db/types';
@@ -818,7 +818,7 @@ export type PipelineOutcome =
   | { kind: 'failed'; error: string };
 ```
 
-- [ ] **Step 2: 写公共解析工具测试**
+- [x] **Step 2: 写公共解析工具测试**
 
 创建 `__tests__/auto-entry-parser-common.test.ts`：
 
@@ -930,7 +930,7 @@ describe('解析器公共工具', () => {
 });
 ```
 
-- [ ] **Step 3: 写微信与支付宝解析器测试**
+- [x] **Step 3: 写微信与支付宝解析器测试**
 
 创建 `__tests__/auto-entry-parser-wechat.test.ts`：
 
@@ -1046,12 +1046,12 @@ describe('支付宝通知解析器', () => {
 });
 ```
 
-- [ ] **Step 4: 运行确认失败**
+- [x] **Step 4: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-parser-common.test.ts __tests__/auto-entry-parser-wechat.test.ts __tests__/auto-entry-parser-alipay.test.ts`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 5: 实现 src/features/auto-entry/parsers/common.ts**
+- [x] **Step 5: 实现 src/features/auto-entry/parsers/common.ts**
 
 ```ts
 import type { PendingEntryType } from '../../../db/types';
@@ -1176,7 +1176,7 @@ export function toDedupeType(type: ParsedCandidate['type']): PendingEntryType {
 }
 ```
 
-- [ ] **Step 6: 实现微信与支付宝解析器**
+- [x] **Step 6: 实现微信与支付宝解析器**
 
 `src/features/auto-entry/parsers/wechat.ts`：
 
@@ -1236,7 +1236,7 @@ export function parseAlipayEvent(input: ParserInput): ParsedCandidate | null {
 }
 ```
 
-- [ ] **Step 7: 运行测试与类型检查并提交**
+- [x] **Step 7: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/auto-entry-parser-common.test.ts __tests__/auto-entry-parser-wechat.test.ts __tests__/auto-entry-parser-alipay.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
@@ -1260,7 +1260,7 @@ git add -A && git commit -m "feat: 添加微信与支付宝通知解析器"
 - Produces `packages.ts`：`WECHAT_PACKAGE`、`ALIPAY_PACKAGE`、`BANK_PACKAGES`、`resolveSourceFromPackage(packageName): AutoEntrySource | null`、`resolveSource(event: Pick<AutoEntryEvent, 'channel' | 'packageName' | 'sender' | 'text'>): AutoEntrySource | null`
 - 包名前缀与 Kotlin 侧 `AutoEntryPackages` 保持一致（Task 9）
 
-- [ ] **Step 1: 写银行通知解析器测试**
+- [x] **Step 1: 写银行通知解析器测试**
 
 创建 `__tests__/auto-entry-parser-bank.test.ts`：
 
@@ -1305,7 +1305,7 @@ describe('银行 App 通知解析器', () => {
 });
 ```
 
-- [ ] **Step 2: 写短信解析器测试**
+- [x] **Step 2: 写短信解析器测试**
 
 创建 `__tests__/auto-entry-parser-sms.test.ts`：
 
@@ -1363,7 +1363,7 @@ describe('银行短信解析器', () => {
 });
 ```
 
-- [ ] **Step 3: 写渠道过滤与分发测试**
+- [x] **Step 3: 写渠道过滤与分发测试**
 
 创建 `__tests__/auto-entry-packages.test.ts`：
 
@@ -1400,12 +1400,12 @@ describe('渠道过滤', () => {
 });
 ```
 
-- [ ] **Step 4: 运行确认失败**
+- [x] **Step 4: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-parser-bank.test.ts __tests__/auto-entry-parser-sms.test.ts __tests__/auto-entry-packages.test.ts`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 5: 实现 bank.ts、sms.ts、parsers/index.ts、packages.ts**
+- [x] **Step 5: 实现 bank.ts、sms.ts、parsers/index.ts、packages.ts**
 
 `src/features/auto-entry/parsers/bank.ts`：
 
@@ -1543,7 +1543,7 @@ export function resolveSource(event: SourceResolveEvent): AutoEntrySource | null
 }
 ```
 
-- [ ] **Step 6: 运行测试与类型检查并提交**
+- [x] **Step 6: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/auto-entry-parser-bank.test.ts __tests__/auto-entry-parser-sms.test.ts __tests__/auto-entry-packages.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
@@ -1571,7 +1571,7 @@ git add -A && git commit -m "feat: 添加银行与短信解析器及渠道过滤
   - `findDuplicate(candidate, targets: DedupeTarget[], windowMs: number): DedupeTarget | null`
 - 规则：候选与目标都有 `externalId` 时只按单号判定（相同→重复，不同→两笔，不受时间和商户影响）；否则须同来源组、同类型、同金额、商户兼容（任一方为空视为兼容，双方非空需忽略大小写/首尾空格后相等）、发生时间差 ≤ `windowMs`
 
-- [ ] **Step 1: 写去重测试**
+- [x] **Step 1: 写去重测试**
 
 创建 `__tests__/auto-entry-dedupe.test.ts`：
 
@@ -1658,12 +1658,12 @@ describe('去重规则', () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-dedupe.test.ts`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 3: 实现 src/features/auto-entry/dedupe.ts**
+- [x] **Step 3: 实现 src/features/auto-entry/dedupe.ts**
 
 ```ts
 import type { AutoEntrySource, PendingEntryType } from '../../db/types';
@@ -1736,7 +1736,7 @@ export function findDuplicate(candidate: DedupeCandidate, targets: DedupeTarget[
 }
 ```
 
-- [ ] **Step 4: 运行测试与类型检查并提交**
+- [x] **Step 4: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/auto-entry-dedupe.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
@@ -1765,7 +1765,7 @@ git add -A && git commit -m "feat: 添加自动记账去重规则"
   - `getPendingDefaults(db, pending: PendingEntry): { categoryId: string | null; accountId: string | null; toAccountId: string | null }`
 - 说明：规则匹配的关键词（keyword）类型对 `merchant` 做包含匹配；暂不存原文，故不匹配通知全文
 
-- [ ] **Step 1: 写规则匹配测试**
+- [x] **Step 1: 写规则匹配测试**
 
 创建 `__tests__/auto-entry-rules.test.ts`：
 
@@ -1827,7 +1827,7 @@ describe('规则匹配', () => {
 });
 ```
 
-- [ ] **Step 2: 写默认归类测试**
+- [x] **Step 2: 写默认归类测试**
 
 创建 `__tests__/auto-entry-defaults.test.ts`：
 
@@ -1927,12 +1927,12 @@ describe('默认归类', () => {
 });
 ```
 
-- [ ] **Step 3: 运行确认失败**
+- [x] **Step 3: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-rules.test.ts __tests__/auto-entry-defaults.test.ts`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 4: 实现 rules.ts 与 defaults.ts**
+- [x] **Step 4: 实现 rules.ts 与 defaults.ts**
 
 `src/features/auto-entry/rules.ts`：
 
@@ -2053,7 +2053,7 @@ export function getPendingDefaults(db: AppDb, pending: PendingEntry): PendingDef
 }
 ```
 
-- [ ] **Step 5: 运行测试与类型检查并提交**
+- [x] **Step 5: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/auto-entry-rules.test.ts __tests__/auto-entry-defaults.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
@@ -2079,7 +2079,7 @@ git add -A && git commit -m "feat: 添加自动记账规则匹配与默认归类
   - 转入待确认的类型：`refund` 转为 `income` 且 `categoryHint = '退款'`
 - 不产生日志、不存原文
 
-- [ ] **Step 1: 写 shiftSeconds 测试**
+- [x] **Step 1: 写 shiftSeconds 测试**
 
 创建 `__tests__/date-shift.test.ts`：
 
@@ -2104,7 +2104,7 @@ describe('shiftSeconds', () => {
 });
 ```
 
-- [ ] **Step 2: 写流水线测试**
+- [x] **Step 2: 写流水线测试**
 
 创建 `__tests__/auto-entry-pipeline.test.ts`：
 
@@ -2289,12 +2289,12 @@ describe('自动记账流水线', () => {
 });
 ```
 
-- [ ] **Step 3: 运行确认失败**
+- [x] **Step 3: 运行确认失败**
 
 Run: `npx jest __tests__/date-shift.test.ts __tests__/auto-entry-pipeline.test.ts`
 Expected: FAIL（`shiftSeconds` 与 `pipeline.ts` 不存在）
 
-- [ ] **Step 4: 在 src/lib/date.ts 末尾追加 shiftSeconds**
+- [x] **Step 4: 在 src/lib/date.ts 末尾追加 shiftSeconds**
 
 ```ts
 /** 在本地 ISO 时间上加减秒数（依赖 Date 对无时区 ISO 字符串按本地时间解析）。 */
@@ -2304,7 +2304,7 @@ export function shiftSeconds(iso: string, deltaSeconds: number): string {
 }
 ```
 
-- [ ] **Step 5: 实现 src/features/auto-entry/pipeline.ts**
+- [x] **Step 5: 实现 src/features/auto-entry/pipeline.ts**
 
 ```ts
 import type { AppDb, AutoEntrySource, AutoImportRule, PendingEntry, PendingEntryType, Transaction } from '../../db/types';
@@ -2502,7 +2502,7 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
 }
 ```
 
-- [ ] **Step 6: 运行测试与类型检查并提交**
+- [x] **Step 6: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/date-shift.test.ts __tests__/auto-entry-pipeline.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
@@ -2528,7 +2528,7 @@ git add -A && git commit -m "feat: 实现自动记账处理流水线"
   - `BatchConfirmResult { confirmed: number; failed: number }`
   - `confirmPendingEntries(db, ids?: string[]): BatchConfirmResult`（不传 ids 确认全部 pending；逐条 try/catch 计数）
 
-- [ ] **Step 1: 写确认动作测试**
+- [x] **Step 1: 写确认动作测试**
 
 创建 `__tests__/auto-entry-actions.test.ts`：
 
@@ -2697,12 +2697,12 @@ describe('待确认动作', () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-actions.test.ts`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 3: 实现 src/features/auto-entry/actions.ts**
+- [x] **Step 3: 实现 src/features/auto-entry/actions.ts**
 
 ```ts
 import type { AppDb, PendingEntry, Transaction } from '../../db/types';
@@ -2813,7 +2813,7 @@ export function confirmPendingEntries(db: AppDb, ids?: string[]): BatchConfirmRe
 }
 ```
 
-- [ ] **Step 4: 运行测试与类型检查并提交**
+- [x] **Step 4: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/auto-entry-actions.test.ts __tests__/auto-entry-pipeline.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
@@ -2841,7 +2841,7 @@ git add -A && git commit -m "feat: 实现待确认确认、忽略与规则学习
 - Produces `modules/auto-entry` JS 导出：`getAutoEntryStatus`、`drainAutoEntryNativeEvents`、`openNotificationListenerSettings`、`subscribeAutoEntryNativeEvents`、`NativeAutoEntryEvent` 类型
 - Produces `src/lib/auto-entry.ts` 安全封装：`readAutoEntryStatus`（保持旧行为）、`drainAutoEntryEvents()`（异常/缺失返回 `[]`）、`openNotificationListenerSettings()`（异常/缺失返回 `false`）、`subscribeAutoEntryEvents(listener)`（异常/缺失返回空订阅 `{ remove() {} }`）
 
-- [ ] **Step 1: 写原生桥 JS 封装测试**
+- [x] **Step 1: 写原生桥 JS 封装测试**
 
 创建 `__tests__/auto-entry-bridge.test.ts`：
 
@@ -2939,12 +2939,12 @@ describe('auto-entry 原生桥', () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-bridge.test.ts`
 Expected: FAIL（`drainAutoEntryEvents` 等未导出）
 
-- [ ] **Step 3: 更新 modules/auto-entry/src/AutoEntryModule.ts**
+- [x] **Step 3: 更新 modules/auto-entry/src/AutoEntryModule.ts**
 
 ```ts
 import { NativeModule, requireNativeModule } from 'expo';
@@ -2988,7 +2988,7 @@ export function subscribeAutoEntryNativeEvents(listener: (event: NativeAutoEntry
 export default AutoEntry;
 ```
 
-- [ ] **Step 4: 重写 src/lib/auto-entry.ts**
+- [x] **Step 4: 重写 src/lib/auto-entry.ts**
 
 ```ts
 import type { NativeAutoEntryEvent } from '../../modules/auto-entry';
@@ -3078,7 +3078,7 @@ export function subscribeAutoEntryEvents(listener: (event: NativeAutoEntryEvent)
 }
 ```
 
-- [ ] **Step 5: 创建 Kotlin 侧文件并重写 AutoEntryModule.kt**
+- [x] **Step 5: 创建 Kotlin 侧文件并重写 AutoEntryModule.kt**
 
 `modules/auto-entry/android/src/main/java/expo/modules/autoentry/AutoEntryPackages.kt`：
 
@@ -3283,12 +3283,12 @@ class AutoEntryModule : Module() {
 </manifest>
 ```
 
-- [ ] **Step 6: 运行 JS 测试与类型检查**
+- [x] **Step 6: 运行 JS 测试与类型检查**
 
 Run: `npx jest __tests__/auto-entry.test.ts __tests__/auto-entry-bridge.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
 
-- [ ] **Step 7: 编译 Kotlin 模块**
+- [x] **Step 7: 编译 Kotlin 模块**
 
 Run（环境变量按 Global Constraints 导出）：
 ```bash
@@ -3301,7 +3301,7 @@ cd /d/jishib/android
 ```
 Expected: `BUILD SUCCESSFUL`。若任务名不存在（autolinking 项目名变化），改用 `./gradlew :app:compileDebugKotlin --no-daemon --max-workers=2 --console=plain`（会一并编译 `auto-entry`）。若遇到 Kotlin/Android API 名称差异，按实际 SDK 修正并保持行为不变；不要改动白名单、队列上限与 payload 字段。
 
-- [ ] **Step 8: 提交**
+- [x] **Step 8: 提交**
 
 ```bash
 git add -A && git commit -m "feat: 实现通知监听原生服务与事件桥接"
@@ -3323,7 +3323,7 @@ git add -A && git commit -m "feat: 实现通知监听原生服务与事件桥接
   - `export function outcomeToastText(outcome: PipelineOutcome): string | null`（recorded → `已自动记账 ¥x.xx`；pending → `已捕获 ¥x.xx，请确认`；refunded → `已记录退回 ¥x.xx`；其它 → null）
   - `export function AutoEntryListener()`：挂载时 `drainAutoEntryEvents()` 逐个处理 → `subscribeAutoEntryEvents(handleEvent)`；卸载时取消订阅并清理计时器；`getSetting(db, 'auto_entry_channel_notification') === '0'` 时跳过；出提示时 `bumpRevision()`；轻提示 2.5 秒后消失（`accessibilityRole="alert"`）；任何异常吞掉
 
-- [ ] **Step 1: 写事件转换测试**
+- [x] **Step 1: 写事件转换测试**
 
 创建 `__tests__/auto-entry-events.test.ts`：
 
@@ -3357,7 +3357,7 @@ describe('toAutoEntryEvent', () => {
 
 注意：`packageName ?? null` 会保留空字符串 `''`，`resolveSourceFromPackage('')` 返回 null；测试期望 `packageName: ''`。
 
-- [ ] **Step 2: 写监听组件测试**
+- [x] **Step 2: 写监听组件测试**
 
 创建 `__tests__/auto-entry-listener.test.tsx`：
 
@@ -3483,12 +3483,12 @@ describe('AutoEntryListener', () => {
 });
 ```
 
-- [ ] **Step 3: 运行确认失败**
+- [x] **Step 3: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-events.test.ts __tests__/auto-entry-listener.test.tsx`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 4: 实现 events.ts 与 AutoEntryListener.tsx**
+- [x] **Step 4: 实现 events.ts 与 AutoEntryListener.tsx**
 
 `src/features/auto-entry/events.ts`：
 
@@ -3591,7 +3591,7 @@ const styles = StyleSheet.create({
 
 说明：`PipelineOutcome` 类型从 `./types` 导入；`pipeline.ts` 额外 `export type { PipelineOutcome };` 方便其它模块从 `./pipeline` 取类型。
 
-- [ ] **Step 5: 在 src/app/_layout.tsx 挂载监听组件**
+- [x] **Step 5: 在 src/app/_layout.tsx 挂载监听组件**
 
 在 import 区加入 `import { AutoEntryListener } from '@/features/auto-entry/AutoEntryListener';`，并把 `DbProvider` 内容改为：
 
@@ -3613,7 +3613,7 @@ const styles = StyleSheet.create({
 
 （新页面路由在 Task 12、Task 13 中再注册。）
 
-- [ ] **Step 6: 运行测试与类型检查并提交**
+- [x] **Step 6: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/auto-entry-events.test.ts __tests__/auto-entry-listener.test.tsx __tests__/auto-entry.test.ts && npm run typecheck`
 Expected: PASS，typecheck 0
@@ -3639,7 +3639,7 @@ git add -A && git commit -m "feat: 接入通知监听事件并显示捕获提示
   - UI：工具栏 `共 N 笔待确认` + `全部确认`；卡片显示商户（空则`未知商户`）、金额（支出 `-¥`、收入 `+¥`、转账无符号）、`来源 · 类型 · 时间`；按钮 忽略 / 修改 / 确认，a11y label 分别为 `忽略 ${title}`、`修改 ${title}`、`确认 ${title}`；空态标题 `没有待确认的账单`；操作失败显示中文错误并保留记录；批量确认有失败时显示 `已确认 X 笔，Y 笔需手动处理`，全部成功显示 `已确认 X 笔`
 - Produces `pending-edit.tsx`：标题 `确认账单`；展示摘要与分类/账户选择（转账类型显示转出账户与转入账户）；初始值用 `getPendingDefaults`；分类 chip a11y `分类：${name}`、账户 `账户：${name}`、转账 `转出账户：${name}` / `转入账户：${name}`；保存按钮 a11y `确认并保存`，调用 `confirmPendingEntry(db, id, { categoryId, accountId, toAccountId })` 后 `bumpRevision()` + `router.back()`；校验失败或写入失败显示错误且不关闭；记录不存在/已处理显示 `记录不存在或已处理` + `返回`
 
-- [ ] **Step 1: 创建 labels.ts**
+- [x] **Step 1: 创建 labels.ts**
 
 ```ts
 export const SOURCE_LABELS: Record<string, string> = {
@@ -3670,7 +3670,7 @@ export function formatPendingTime(iso: string): string {
 }
 ```
 
-- [ ] **Step 2: 写待确认页测试**
+- [x] **Step 2: 写待确认页测试**
 
 创建 `__tests__/pending-screen.test.tsx`：
 
@@ -3798,7 +3798,7 @@ describe('待确认页', () => {
 });
 ```
 
-- [ ] **Step 3: 写确认编辑页测试**
+- [x] **Step 3: 写确认编辑页测试**
 
 创建 `__tests__/pending-edit.test.tsx`：
 
@@ -3924,12 +3924,12 @@ describe('确认编辑页', () => {
 });
 ```
 
-- [ ] **Step 4: 运行确认失败**
+- [x] **Step 4: 运行确认失败**
 
 Run: `npx jest __tests__/pending-screen.test.tsx __tests__/pending-edit.test.tsx`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 5: 实现 src/app/pending.tsx**
+- [x] **Step 5: 实现 src/app/pending.tsx**
 
 ```tsx
 import { useCallback, useMemo, useState } from 'react';
@@ -4095,7 +4095,7 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 6: 实现 src/app/pending-edit.tsx**
+- [x] **Step 6: 实现 src/app/pending-edit.tsx**
 
 ```tsx
 import { useMemo, useRef, useState } from 'react';
@@ -4286,7 +4286,7 @@ const styles = StyleSheet.create({
 
 注意：`pending-edit.tsx` 中 `useState(() => getPendingEntry(...))` 之后调用了 `useMemo`/`useState`，再条件 return，hooks 顺序稳定。
 
-- [ ] **Step 7: 在 src/app/_layout.tsx 注册两个模态页并更新 React Compiler 测试**
+- [x] **Step 7: 在 src/app/_layout.tsx 注册两个模态页并更新 React Compiler 测试**
 
 在 `Stack` 内、`budget-edit` 之后追加：
 
@@ -4301,7 +4301,7 @@ const styles = StyleSheet.create({
     ['src/app/pending.tsx', 'loadPendingView'],
 ```
 
-- [ ] **Step 8: 重新生成 typed routes 并运行测试**
+- [x] **Step 8: 重新生成 typed routes 并运行测试**
 
 Run:
 ```bash
@@ -4335,7 +4335,7 @@ git add -A && git commit -m "feat: 添加待确认列表页与确认编辑页"
 - Produces `auto-rules.tsx`：`loadAutoRulesView(db, revision): { items: AutoRuleListItem[] }`，`AutoRuleListItem { rule; categoryName; accountName }`；行 a11y `规则 ${matchValue}`，副标题 `${sourceLabel} · ${ignore ? '直接忽略' : `${categoryName ?? '默认分类'} · ${accountName ?? '默认账户'}`} · 命中 ${hitCount} 次`；空态标题 `还没有规则`；点击 → `/auto-rule-edit?id=`
 - Produces `auto-rule-edit.tsx`：标题 `编辑规则`；摘要显示匹配内容、来源与命中次数；Switch a11y `忽略该商户`；非忽略时显示 支出/收入 `SegmentedControl`（切换类型且当前分类类型不匹配时清空 categoryId）、分类 chips a11y `规则分类：${name}`、账户 chips（`规则账户：默认` + `规则账户：${name}`）；保存 a11y `保存规则`：非忽略且未选分类 → 错误 `请选择分类`；成功 `updateAutoImportRule(db, id, { categoryId, accountId, ignore })` + `bumpRevision()` + `router.back()`；删除 a11y `删除规则`：`Alert.alert('删除规则？', '删除后该商户会重新进入待确认', [取消, 删除])` → `deleteAutoImportRule` + `bumpRevision()` + back；规则不存在显示 `规则不存在` + `返回`
 
-- [ ] **Step 1: 写自动记账页测试**
+- [x] **Step 1: 写自动记账页测试**
 
 创建 `__tests__/auto-entry-screen.test.tsx`：
 
@@ -4441,7 +4441,7 @@ describe('自动记账页', () => {
 });
 ```
 
-- [ ] **Step 2: 写规则管理页与规则编辑页测试**
+- [x] **Step 2: 写规则管理页与规则编辑页测试**
 
 创建 `__tests__/auto-rules.test.tsx`：
 
@@ -4610,12 +4610,12 @@ describe('规则编辑页', () => {
 });
 ```
 
-- [ ] **Step 3: 运行确认失败**
+- [x] **Step 3: 运行确认失败**
 
 Run: `npx jest __tests__/auto-entry-screen.test.tsx __tests__/auto-rules.test.tsx __tests__/auto-rule-edit.test.tsx`
 Expected: FAIL，模块不存在
 
-- [ ] **Step 4: 实现 src/app/auto-entry.tsx**
+- [x] **Step 4: 实现 src/app/auto-entry.tsx**
 
 ```tsx
 import { useCallback, useMemo, useState } from 'react';
@@ -4741,7 +4741,7 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 5: 实现 src/app/auto-rules.tsx**
+- [x] **Step 5: 实现 src/app/auto-rules.tsx**
 
 ```tsx
 import { useCallback, useMemo } from 'react';
@@ -4840,7 +4840,7 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 6: 实现 src/app/auto-rule-edit.tsx**
+- [x] **Step 6: 实现 src/app/auto-rule-edit.tsx**
 
 ```tsx
 import { useRef, useState } from 'react';
@@ -5039,7 +5039,7 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 7: 在 src/app/_layout.tsx 注册三个模态页并更新 React Compiler 测试**
+- [x] **Step 7: 在 src/app/_layout.tsx 注册三个模态页并更新 React Compiler 测试**
 
 在 `pending-edit` 之后追加：
 
@@ -5056,7 +5056,7 @@ const styles = StyleSheet.create({
     ['src/app/auto-rules.tsx', 'loadAutoRulesView'],
 ```
 
-- [ ] **Step 8: 重新生成 typed routes 并运行测试**
+- [x] **Step 8: 重新生成 typed routes 并运行测试**
 
 Run:
 ```bash
@@ -5085,7 +5085,7 @@ git add -A && git commit -m "feat: 添加自动记账状态页与规则管理页
 - UI：`pendingCount > 0` 时在汇总卡与流水列表之间显示入口条（`accessibilityLabel={`待确认 ${pendingCount} 笔`}`，文案 `${pendingCount} 笔待确认` + `去确认 ›`，红点），点击经 `useTapGuard` 跳转 `/pending`；无待确认时不渲染
 - 「我的」页 ITEMS 追加：`{ icon: '🤖', label: '自动记账', href: '/auto-entry' }`、`{ icon: '🧠', label: '规则管理', href: '/auto-rules' }`
 
-- [ ] **Step 1: 更新 bill-home 测试**
+- [x] **Step 1: 更新 bill-home 测试**
 
 在 `__tests__/bill-home.test.tsx` 顶部：
 - 新增 `const mockNavigate = jest.fn();`
@@ -5121,7 +5121,7 @@ git add -A && git commit -m "feat: 添加自动记账状态页与规则管理页
 
 （第二个用例可再覆写：创建一条 pending 后调用 `ignorePendingEntry(db, id)` 再渲染，确认不显示入口条。）
 
-- [ ] **Step 2: 更新 mine 测试**
+- [x] **Step 2: 更新 mine 测试**
 
 在 `__tests__/mine.test.tsx` 末尾追加：
 
@@ -5135,12 +5135,12 @@ git add -A && git commit -m "feat: 添加自动记账状态页与规则管理页
   });
 ```
 
-- [ ] **Step 3: 运行确认失败**
+- [x] **Step 3: 运行确认失败**
 
 Run: `npx jest __tests__/bill-home.test.tsx __tests__/mine.test.tsx`
 Expected: FAIL（入口条与入口项不存在；`loadMonthView` 无 pendingCount 不影响编译，测试失败在断言）
 
-- [ ] **Step 4: 修改首页 index.tsx**
+- [x] **Step 4: 修改首页 index.tsx**
 
 - import 区新增 `import { countPendingEntries } from '@/db/repositories/pendingEntries';`
 - 把 `MonthView` 与 `EMPTY_MONTH_VIEW` 替换为：
@@ -5197,7 +5197,7 @@ const EMPTY_MONTH_VIEW: MonthView = {
   pendingAction: { fontSize: 13, fontWeight: '600', color: colors.primary },
 ```
 
-- [ ] **Step 5: 修改 mine.tsx**
+- [x] **Step 5: 修改 mine.tsx**
 
 把 `ITEMS` 替换为：
 
@@ -5210,7 +5210,7 @@ const ITEMS = [
 ] as const;
 ```
 
-- [ ] **Step 6: 运行测试与类型检查并提交**
+- [x] **Step 6: 运行测试与类型检查并提交**
 
 Run: `npx jest __tests__/bill-home.test.tsx __tests__/mine.test.tsx && npm run typecheck`
 Expected: PASS，typecheck 0
@@ -5231,7 +5231,7 @@ git add -A && git commit -m "feat: 首页添加待确认入口条与我的页自
 - Produces：可通过全量测试、类型检查、prebuild、release 权限基线检查、Gradle debug 构建与 `expo export` 的 M3 分支
 - Produces：README 的 M3 说明与真机验收清单
 
-- [ ] **Step 1: 全量测试与类型检查**
+- [x] **Step 1: 全量测试与类型检查**
 
 Run:
 ```bash
@@ -5242,7 +5242,7 @@ npm run typecheck 2>&1 | tee .git/sdd/task-14-typecheck.log
 ```
 Expected: 全部测试套件通过（包含原有 46 套件与 M3 新增解析/去重/规则/流水线/动作/桥接/页面测试）；typecheck 退出码 0。若失败，修复后重跑，不要跳过。
 
-- [ ] **Step 2: prebuild 与权限基线检查**
+- [x] **Step 2: prebuild 与权限基线检查**
 
 Run（环境变量同 Task 9）：
 ```bash
@@ -5256,7 +5256,7 @@ npm run check:permissions 2>&1 | tee .git/sdd/task-14-permissions.log
 ```
 Expected: prebuild 成功；`check:permissions` 输出「release 权限基线检查通过」。
 
-- [ ] **Step 3: 确认合并后的 manifest 包含 NotificationListenerService 且 release 不申请 INTERNET**
+- [x] **Step 3: 确认合并后的 manifest 包含 NotificationListenerService 且 release 不申请 INTERNET**
 
 Run:
 ```bash
@@ -5266,7 +5266,7 @@ grep -rn "AutoEntryNotificationListener\|BIND_NOTIFICATION_LISTENER_SERVICE" app
 ```
 Expected: 合并后的 debug manifest 中出现 `expo.modules.autoentry.AutoEntryNotificationListener` 与 `android.permission.BIND_NOTIFICATION_LISTENER_SERVICE`。若路径不同，用 `find app/build/intermediates -name AndroidManifest.xml | xargs grep -l AutoEntryNotificationListener` 查找到实际路径；记录结果即可。
 
-- [ ] **Step 4: 构建 debug APK 并导出 JS bundle**
+- [x] **Step 4: 构建 debug APK 并导出 JS bundle**
 
 Run:
 ```bash
@@ -5278,7 +5278,7 @@ npx expo export --platform android --output-dir .git/sdd/export-m3 2>&1 | tee .g
 ```
 Expected: `BUILD SUCCESSFUL`；APK 存在；export 成功。若 Gradle 因内存失败（paging file / OOM），重试一次 `--no-daemon --max-workers=2`；仍失败则记录完整日志并汇报（不要修改业务代码）。
 
-- [ ] **Step 5: 更新 README**
+- [x] **Step 5: 更新 README**
 
 在 `README.md` 的「目录约定」中追加（或更新）以下条目：
 
@@ -5313,7 +5313,7 @@ Expected: `BUILD SUCCESSFUL`；APK 存在；export 成功。若 Gradle 因内存
 10. 重复安装/升级后数据库迁移 0002 成功（应用不崩溃，原有流水保留）。
 ```
 
-- [ ] **Step 6: 提交 README 变更与验证记录**
+- [x] **Step 6: 提交 README 变更与验证记录**
 
 ```bash
 cd /d/jishib

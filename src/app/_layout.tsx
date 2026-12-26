@@ -4,11 +4,13 @@ import { BootstrapGate } from '@/db/BootstrapGate';
 import { db } from '@/db/client';
 import { DbProvider } from '@/db/DbProvider';
 import { ensureSeeded } from '@/db/seed';
+import { AutoEntryListener } from '@/features/auto-entry/AutoEntryListener';
 
 export default function RootLayout() {
   return (
     <BootstrapGate db={db} migrations={migrations} seed={ensureSeeded}>
       <DbProvider db={db}>
+        <AutoEntryListener />
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="entry" options={{ presentation: 'fullScreenModal' }} />
@@ -18,6 +20,11 @@ export default function RootLayout() {
           <Stack.Screen name="category-edit" options={{ presentation: 'modal', headerShown: true, title: '编辑分类' }} />
           <Stack.Screen name="stats-detail" options={{ presentation: 'modal', headerShown: true, title: '分类明细' }} />
           <Stack.Screen name="budget-edit" options={{ presentation: 'modal', headerShown: true, title: '预算' }} />
+          <Stack.Screen name="pending" options={{ presentation: 'modal', headerShown: true, title: '待确认' }} />
+          <Stack.Screen name="pending-edit" options={{ presentation: 'modal', headerShown: true, title: '确认账单' }} />
+          <Stack.Screen name="auto-entry" options={{ presentation: 'modal', headerShown: true, title: '自动记账' }} />
+          <Stack.Screen name="auto-rules" options={{ presentation: 'modal', headerShown: true, title: '规则管理' }} />
+          <Stack.Screen name="auto-rule-edit" options={{ presentation: 'modal', headerShown: true, title: '编辑规则' }} />
         </Stack>
       </DbProvider>
     </BootstrapGate>

@@ -1,0 +1,85 @@
+import {
+  DEDUPE_PENDING_WINDOW_MS, DEDUPE_TRANSACTION_WINDOW_MS, findDuplicate, isDuplicateCandidate, sourceGroup,
+  type DedupeCandidate, type DedupeTarget,
+} from '../src/features/auto-entry/dedupe';
+
+function target(overrides: Partial<DedupeTarget> = {}): DedupeTarget {
+  return {
+    id: 't1', source: 'wechat', type: 'expense', amount: 1250, merchant: '美团',
+    externalId: null, occurredAt: '2026-12-25T12:00:00', ...overrides,
+  };
+}
+
+function candidate(overrides: Partial<DedupeCandidate> = {}): DedupeCandidate {
+  return {
+    source: 'wechat', type: 'expense', amount: 1250, merchant: '美团',
+    externalId: null, occurredAt: '2026-12-25T12:01:00', ...overrides,
+  };
+}
+
+describe('去重规则', () => {
+  it('来源分组：微信系 / 支付宝系 / 银行-SMS 系；manual 无分组', () => {
+    expect(sourceGroup('wechat')).toBe('wechat');
+    expect(sourceGroup('alipay')).toBe('alipay');
+    expect(sourceGroup('bank')).toBe('bank');
+    expect(sourceGroup('sms')).toBe('bank');
+    expect(sourceGroup('manual')).toBeNull();
+    expect(sourceGroup('csv')).toBeNull();
+  });
+
+  it('同来源组、同金额、同方向、90 秒内视为同一笔', () => {
+    expect(isDuplicateCandidate(candidate(), target(), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+    expect(isDuplicateCandidate(candidate({ source: 'bank' }), target({ source: 'sms' }), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+  });
+
+  it('90 秒边界：恰好 90 秒算重复，91 秒不算', () => {
+    expect(isDuplicateCandidate(candidate({ occurredAt: '2026-12-25T12:01:30' }), target(), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+    expect(isDuplicateCandidate(candidate({ occurredAt: '2026-12-25T12:01:31' }), target(), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
+  });
+
+  it('5 分钟流水窗口', () => {
+    expect(isDuplicateCandidate(candidate({ occurredAt: '2026-12-25T12:05:00' }), target(), DEDUPE_TRANSACTION_WINDOW_MS)).toBe(true);
+    expect(isDuplicateCandidate(candidate({ occurredAt: '2026-12-25T12:05:01' }), target(), DEDUPE_TRANSACTION_WINDOW_MS)).toBe(false);
+  });
+
+  it('来源组、方向、金额、商户任一不匹配则不合并', () => {
+    expect(isDuplicateCandidate(candidate({ source: 'alipay' }), target(), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
+    expect(isDuplicateCandidate(candidate({ type: 'income' }), target(), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
+    expect(isDuplicateCandidate(candidate({ amount: 1251 }), target(), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
+    expect(isDuplicateCandidate(candidate({ merchant: '饿了么' }), target(), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
+  });
+
+  it('商户为空视为兼容；大小写与首尾空格归一化', () => {
+    expect(isDuplicateCandidate(candidate({ merchant: null }), target(), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+    expect(isDuplicateCandidate(candidate({ merchant: ' 美团 ' }), target({ merchant: '美团' }), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+    expect(isDuplicateCandidate(candidate({ merchant: 'Starbucks' }), target({ merchant: 'starbucks' }), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+  });
+
+  it('有单号时以单号为准：同单号跨时间重复，不同单号 90 秒内也视为两笔', () => {
+    expect(isDuplicateCandidate(candidate({ externalId: 'wx-1', occurredAt: '2026-12-25T15:00:00' }), target({ externalId: 'wx-1' }), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+    expect(isDuplicateCandidate(candidate({ externalId: 'wx-2' }), target({ externalId: 'wx-1' }), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
+    expect(isDuplicateCandidate(candidate({ externalId: 'wx-1' }), target({ externalId: null }), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+    expect(isDuplicateCandidate(candidate({ externalId: null }), target({ externalId: 'wx-1' }), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+  });
+
+  it('同渠道同金额不按时间合并，跨渠道才按时间合并', () => {
+    expect(isDuplicateCandidate(candidate({ channel: 'notification' }), target({ channel: 'notification' }), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
+    expect(isDuplicateCandidate(candidate({ channel: 'accessibility' }), target({ channel: 'notification' }), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+  });
+
+  it('来源为 manual/csv 的流水不参与去重', () => {
+    expect(isDuplicateCandidate(candidate(), target({ source: 'manual' }), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
+    expect(isDuplicateCandidate(candidate({ source: 'wechat' }), target({ source: 'csv' }), DEDUPE_TRANSACTION_WINDOW_MS)).toBe(false);
+  });
+
+  it('findDuplicate 返回首个命中的目标（保留 id 供补全信息）', () => {
+    const targets = [
+      target({ id: 'a', amount: 999 }),
+      target({ id: 'b' }),
+      target({ id: 'c' }),
+    ];
+    expect(findDuplicate(candidate(), targets, DEDUPE_PENDING_WINDOW_MS)?.id).toBe('b');
+    expect(findDuplicate(candidate({ amount: 1 }), targets, DEDUPE_PENDING_WINDOW_MS)).toBeNull();
+    expect(findDuplicate(candidate(), [], DEDUPE_PENDING_WINDOW_MS)).toBeNull();
+  });
+});

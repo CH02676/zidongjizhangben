@@ -3,14 +3,19 @@ import migrations from '../drizzle/migrations';
 import { createTestDb, tableNames } from './helpers/testDb';
 
 describe('数据库迁移', () => {
-  it('创建 M1 与 M2 的全部表和索引', async () => {
+  it('创建 M1、M2 与 M3 的全部表和索引', async () => {
     const { sqlite } = await createTestDb();
     const names = tableNames(sqlite);
-    expect(names).toEqual(expect.arrayContaining(['accounts', 'categories', 'transactions', 'settings', 'budgets', '__drizzle_migrations']));
+    expect(names).toEqual(expect.arrayContaining([
+      'accounts', 'categories', 'transactions', 'settings', 'budgets',
+      'pending_entries', 'auto_import_rules', '__drizzle_migrations',
+    ]));
     const indexes = (sqlite.prepare("select name from sqlite_master where type = 'index'").all() as { name: string }[]).map((r) => r.name);
     expect(indexes).toEqual(expect.arrayContaining([
       'idx_categories_kind_parent', 'idx_transactions_occurred_at', 'idx_transactions_account_id',
       'idx_transactions_category_id', 'uq_transactions_external_id', 'idx_budgets_month',
+      'idx_pending_entries_status', 'idx_pending_entries_occurred_at',
+      'uq_auto_import_rules_source_type_value', 'idx_auto_import_rules_match_value',
     ]));
   });
 

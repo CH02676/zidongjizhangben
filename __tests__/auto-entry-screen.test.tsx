@@ -1,0 +1,99 @@
+import { Linking } from 'react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { DbProvider } from '../src/db/DbProvider';
+import AutoEntryScreen from '../src/app/auto-entry';
+import { createPendingEntry } from '../src/db/repositories/pendingEntries';
+import { getSetting, setSetting } from '../src/db/repositories/settings';
+import * as settingsRepo from '../src/db/repositories/settings';
+import * as autoEntryLib from '../src/lib/auto-entry';
+import { useLedgerStore } from '../src/stores/ledger';
+import { createTestDb } from './helpers/testDb';
+
+const mockNavigate = jest.fn();
+
+jest.mock('expo-router', () => {
+  const React = require('react');
+  return {
+    useRouter: () => ({ push: jest.fn(), navigate: mockNavigate, back: jest.fn() }),
+    useFocusEffect: (effect: () => void | (() => void)) => { React.useEffect(effect, [effect]); },
+  };
+});
+jest.mock('../src/lib/auto-entry', () => ({
+  readAutoEntryStatus: jest.fn(),
+  openNotificationListenerSettings: jest.fn(),
+}));
+
+const mockReadStatus = autoEntryLib.readAutoEntryStatus as jest.Mock;
+const mockOpen = autoEntryLib.openNotificationListenerSettings as jest.Mock;
+
+describe('自动记账页', () => {
+  beforeEach(() => {
+    mockNavigate.mockClear();
+    useLedgerStore.setState({ revision: 0 });
+    mockReadStatus.mockReset().mockReturnValue({ loaded: true, supported: true, enabled: true });
+    mockOpen.mockReset().mockReturnValue(true);
+  });
+
+  it('已开启时显示「已开启」，展示待确认数量并可跳转待确认与规则管理', async () => {
+    const { db } = await createTestDb();
+    createPendingEntry(db, { source: 'wechat', channel: 'notification', type: 'expense', amount: 100, merchant: 'A', occurredAt: '2026-12-25T12:00:00', externalId: null, categoryHint: null });
+    createPendingEntry(db, { source: 'alipay', channel: 'notification', type: 'expense', amount: 200, merchant: 'B', occurredAt: '2026-12-25T12:00:00', externalId: null, categoryHint: null });
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.getByText('已开启')).toBeTruthy();
+    expect(screen.queryByLabelText('去开启')).toBeNull();
+    expect(screen.getByText('待确认（2）')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('待确认'));
+    expect(mockNavigate).toHaveBeenCalledWith('/pending');
+    await fireEvent.press(screen.getByLabelText('规则管理'));
+    expect(mockNavigate).toHaveBeenCalledWith('/auto-rules');
+  });
+
+  it('未开启时显示「未开启」并可跳转系统通知使用权设置', async () => {
+    const { db } = await createTestDb();
+    mockReadStatus.mockReturnValue({ loaded: true, supported: true, enabled: false });
+    const openSpy = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined as never);
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.getByText('未开启')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('去开启'));
+    expect(mockOpen).toHaveBeenCalledTimes(1);
+    expect(openSpy).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+  });
+
+  it('原生打不开设置页时回退到应用设置', async () => {
+    const { db } = await createTestDb();
+    mockReadStatus.mockReturnValue({ loaded: true, supported: true, enabled: false });
+    mockOpen.mockReturnValue(false);
+    const openSpy = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined as never);
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    await fireEvent.press(screen.getByLabelText('去开启'));
+    await waitFor(() => expect(openSpy).toHaveBeenCalledTimes(1));
+    openSpy.mockRestore();
+  });
+
+  it('不支持通知监听时显示提示且不显示去开启', async () => {
+    const { db } = await createTestDb();
+    mockReadStatus.mockReturnValue({ loaded: false, supported: false, enabled: false });
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.getByText('当前环境不支持通知监听')).toBeTruthy();
+    expect(screen.queryByLabelText('去开启')).toBeNull();
+  });
+
+  it('切换通知监听捕获开关写入设置，失败时显示错误并保留原值', async () => {
+    const { db } = await createTestDb();
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    await fireEvent(screen.getByLabelText('通知监听捕获开关'), 'valueChange', false);
+    expect(getSetting(db, 'auto_entry_channel_notification')).toBe('0');
+
+    const spy = jest.spyOn(settingsRepo, 'setSetting').mockImplementation(() => { throw new Error('写入失败'); });
+    await fireEvent(screen.getByLabelText('通知监听捕获开关'), 'valueChange', true);
+    expect(screen.getByText('写入失败')).toBeTruthy();
+    expect(getSetting(db, 'auto_entry_channel_notification')).toBe('0');
+    spy.mockRestore();
+
+    await fireEvent(screen.getByLabelText('通知监听捕获开关'), 'valueChange', true);
+    expect(getSetting(db, 'auto_entry_channel_notification')).toBe('1');
+    expect(screen.queryByText('写入失败')).toBeNull();
+    setSetting(db, 'auto_entry_channel_notification', '1');
+  });
+});

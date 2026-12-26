@@ -1,3 +1,7 @@
+import type { NativeAutoEntryEvent } from '../../modules/auto-entry';
+
+export type { NativeAutoEntryEvent };
+
 export type AutoEntryStatus = {
   loaded: boolean;
   supported: boolean;
@@ -5,17 +9,26 @@ export type AutoEntryStatus = {
   error?: string;
 };
 
-export function readAutoEntryStatus(): AutoEntryStatus {
-  let mod: {
-    getAutoEntryStatus: () => { supported: boolean; enabled: boolean };
-  };
+interface AutoEntryNativeModule {
+  getAutoEntryStatus?: () => { supported: boolean; enabled: boolean };
+  drainAutoEntryNativeEvents?: () => NativeAutoEntryEvent[];
+  openNotificationListenerSettings?: () => boolean;
+  subscribeAutoEntryNativeEvents?: (listener: (event: NativeAutoEntryEvent) => void) => { remove: () => void };
+}
+
+function loadNativeModule(): AutoEntryNativeModule | null {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    mod = require('../../modules/auto-entry');
+    return require('../../modules/auto-entry') as AutoEntryNativeModule;
   } catch {
-    return { loaded: false, supported: false, enabled: false };
+    return null;
   }
+}
 
+export function readAutoEntryStatus(): AutoEntryStatus {
+  const mod = loadNativeModule();
+  if (!mod) return { loaded: false, supported: false, enabled: false };
+  if (!mod.getAutoEntryStatus) return { loaded: true, supported: false, enabled: false, error: '原生模块缺少状态接口' };
   try {
     const status = mod.getAutoEntryStatus();
     return { loaded: true, supported: status.supported, enabled: status.enabled };
@@ -26,5 +39,47 @@ export function readAutoEntryStatus(): AutoEntryStatus {
       enabled: false,
       error: error instanceof Error ? error.message : String(error),
     };
+  }
+}
+
+/** 取出原生内存队列里暂存的通知事件；原生不可用时返回空数组。 */
+export function drainAutoEntryEvents(): NativeAutoEntryEvent[] {
+  const mod = loadNativeModule();
+  if (!mod?.drainAutoEntryNativeEvents) return [];
+  try {
+    const events = mod.drainAutoEntryNativeEvents();
+    return Array.isArray(events) ? events : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 打开系统「通知使用权」设置页；打不开返回 false，由调用方回退到应用设置页。 */
+export function openNotificationListenerSettings(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.openNotificationListenerSettings) return false;
+  try {
+    return Boolean(mod.openNotificationListenerSettings());
+  } catch {
+    return false;
+  }
+}
+
+export function subscribeAutoEntryEvents(listener: (event: NativeAutoEntryEvent) => void): { remove: () => void } {
+  const mod = loadNativeModule();
+  if (!mod?.subscribeAutoEntryNativeEvents) return { remove: () => {} };
+  try {
+    const subscription = mod.subscribeAutoEntryNativeEvents(listener);
+    return {
+      remove: () => {
+        try {
+          subscription.remove();
+        } catch {
+          // 取消订阅失败可忽略
+        }
+      },
+    };
+  } catch {
+    return { remove: () => {} };
   }
 }

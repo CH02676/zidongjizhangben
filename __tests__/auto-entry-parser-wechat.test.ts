@@ -1,0 +1,62 @@
+import { parseWechatEvent } from '../src/features/auto-entry/parsers/wechat';
+
+describe('微信通知解析器', () => {
+  it('已支付 → 支出', () => {
+    expect(parseWechatEvent({ title: '微信支付', text: '已支付¥12.50' })).toEqual({
+      type: 'expense', amount: 1250, merchant: null, externalId: null, categoryHint: null,
+    });
+  });
+
+  it('向商户付款 → 支出并提取商户与单号', () => {
+    expect(parseWechatEvent({ title: '微信支付', text: '微信支付凭证：向美团付款¥35.00，交易单号 4200001234567890' })).toMatchObject({
+      type: 'expense', amount: 3500, merchant: '美团', externalId: '4200001234567890', categoryHint: null,
+    });
+  });
+
+  it('在商户消费、商户名称字段 → 支出', () => {
+    expect(parseWechatEvent({ title: '微信支付', text: '在星巴克消费¥32.00' })).toMatchObject({ type: 'expense', amount: 3200, merchant: '星巴克' });
+    expect(parseWechatEvent({ title: '微信支付', text: '付款成功¥25.00，商户名称：瑞幸咖啡' })).toMatchObject({ type: 'expense', amount: 2500, merchant: '瑞幸咖啡' });
+  });
+
+  it('向个人转账默认按支出、分类提示「转账与往来」', () => {
+    expect(parseWechatEvent({ title: '微信转账', text: '你已转账给张三¥100.00' })).toEqual({
+      type: 'expense', amount: 10000, merchant: '张三', externalId: null, categoryHint: '转账与往来',
+    });
+    expect(parseWechatEvent({ title: '微信支付', text: '向李四转账¥200.00' })).toMatchObject({
+      type: 'expense', amount: 20000, merchant: '李四', categoryHint: '转账与往来',
+    });
+  });
+
+  it('收款到账 / 已收款 / 对方已收钱 → 收入', () => {
+    expect(parseWechatEvent({ title: '微信收款助手', text: '收款到账¥50.00' })).toEqual({
+      type: 'income', amount: 5000, merchant: null, externalId: null, categoryHint: null,
+    });
+    expect(parseWechatEvent({ title: '微信支付', text: '已收款¥30.00' })).toMatchObject({ type: 'income', amount: 3000, merchant: null });
+    expect(parseWechatEvent({ title: '微信支付', text: '张三已收钱¥100.00' })).toMatchObject({ type: 'income', amount: 10000, merchant: '张三' });
+    expect(parseWechatEvent({ title: '微信支付', text: '收款¥50.00' })).toMatchObject({ type: 'income', amount: 5000 });
+    expect(parseWechatEvent({ title: '微信支付', text: '来自王五的转账¥66.00' })).toMatchObject({ type: 'income', amount: 6600, merchant: '王五' });
+    expect(parseWechatEvent({ title: '微信支付', text: '个人收款码到账¥0.01' })).toEqual({
+      type: 'income', amount: 1, merchant: null, externalId: null, categoryHint: null,
+    });
+  });
+
+  it('退回/退款 → refund 并带「退款」提示', () => {
+    expect(parseWechatEvent({ title: '微信支付', text: '已退款¥25.00，原路退回' })).toEqual({
+      type: 'refund', amount: 2500, merchant: null, externalId: null, categoryHint: '退款',
+    });
+    expect(parseWechatEvent({ title: '微信支付', text: '已退回¥100.00' })).toMatchObject({ type: 'refund', amount: 10000 });
+  });
+
+  it('本人账户关键词命中 → transfer', () => {
+    expect(parseWechatEvent({ title: '微信支付', text: '信用卡还款成功¥500.00' })).toMatchObject({ type: 'transfer', amount: 50000, categoryHint: '转账与往来' });
+    expect(parseWechatEvent({ title: '微信支付', text: '零钱提现¥100.00' })).toMatchObject({ type: 'transfer', amount: 10000 });
+  });
+
+  it('请收款/待收款、聊天消息、无关通知、缺金额返回 null', () => {
+    expect(parseWechatEvent({ title: '微信支付', text: '请收款¥50.00' })).toBeNull();
+    expect(parseWechatEvent({ title: '张三', text: '晚上吃饭吗' })).toBeNull();
+    expect(parseWechatEvent({ title: '张三', text: '我已支付¥12.00' })).toBeNull();
+    expect(parseWechatEvent({ title: '微信支付', text: '已支付' })).toBeNull();
+    expect(parseWechatEvent({ title: '', text: '已支付¥12.00' })).toBeNull();
+  });
+});
