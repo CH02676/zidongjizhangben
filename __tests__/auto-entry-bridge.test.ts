@@ -3,6 +3,8 @@ type MockState = {
   status?: () => { supported: boolean; enabled: boolean };
   drain?: () => unknown;
   open?: () => boolean;
+  accessibility?: () => boolean;
+  openAccessibility?: () => boolean;
   subscribe?: (listener: (event: unknown) => void) => { remove: () => void };
 };
 
@@ -14,14 +16,17 @@ jest.mock('../modules/auto-entry', () => {
     getAutoEntryStatus: () => (mockState.status ?? (() => ({ supported: true, enabled: true })))(),
     drainAutoEntryNativeEvents: () => (mockState.drain ?? (() => []))(),
     openNotificationListenerSettings: () => (mockState.open ?? (() => true))(),
+    isAccessibilityEnabled: () => (mockState.accessibility ?? (() => true))(),
+    openAccessibilitySettings: () => (mockState.openAccessibility ?? (() => true))(),
     subscribeAutoEntryNativeEvents: (listener: (event: unknown) => void) =>
       (mockState.subscribe ?? (() => ({ remove: () => {} })))(listener),
   };
 });
 
 import {
-  drainAutoEntryEvents, openNotificationListenerSettings, readAutoEntryStatus,
-  subscribeAutoEntryEvents, type NativeAutoEntryEvent,
+  drainAutoEntryEvents, openAccessibilitySettings, openNotificationListenerSettings,
+  readAccessibilityEnabled, readAutoEntryStatus, subscribeAutoEntryEvents,
+  type NativeAutoEntryEvent,
 } from '../src/lib/auto-entry';
 
 const event: NativeAutoEntryEvent = {
@@ -35,7 +40,18 @@ describe('auto-entry 原生桥', () => {
     delete mockState.status;
     delete mockState.drain;
     delete mockState.open;
+    delete mockState.accessibility;
+    delete mockState.openAccessibility;
     delete mockState.subscribe;
+  });
+
+  it('readAccessibilityEnabled 与 openAccessibilitySettings 透传并安全降级', () => {
+    expect(readAccessibilityEnabled()).toBe(true);
+    expect(openAccessibilitySettings()).toBe(true);
+    mockState.accessibility = () => { throw new Error('disabled'); };
+    mockState.openAccessibility = () => false;
+    expect(readAccessibilityEnabled()).toBe(false);
+    expect(openAccessibilitySettings()).toBe(false);
   });
 
   it('drainAutoEntryEvents 返回事件数组，异常、非数组或缺失返回空数组', () => {

@@ -120,6 +120,23 @@ describe('AutoEntryListener', () => {
     expect(listPendingEntries(db, 'pending')[0]).toMatchObject({ type: 'income', categoryHint: '退款' });
   });
 
+  it('关闭无障碍通道开关后不处理无障碍事件', async () => {
+    const { db } = await setup();
+    setSetting(db, 'auto_entry_channel_accessibility', '0');
+    await render(<DbProvider db={db}><AutoEntryListener /></DbProvider>);
+    await emit(nativeEvent({ channel: 'accessibility', text: '支付成功 ¥0.01' }));
+    expect(listPendingEntries(db, 'pending')).toHaveLength(0);
+  });
+
+  it('无障碍事件按渠道进入流水线', async () => {
+    const { db } = await setup();
+    await render(<DbProvider db={db}><AutoEntryListener /></DbProvider>);
+    await emit(nativeEvent({ channel: 'accessibility', text: '支付成功 ¥0.01 收款方 曹光乾' }));
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ channel: 'accessibility', type: 'expense', amount: 1, merchant: '曹光乾' });
+  });
+
   it('卸载时取消订阅', async () => {
     const { db } = await setup();
     const { unmount } = await render(<DbProvider db={db}><AutoEntryListener /></DbProvider>);

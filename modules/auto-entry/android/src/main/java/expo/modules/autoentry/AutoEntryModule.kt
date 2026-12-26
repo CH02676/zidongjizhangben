@@ -34,6 +34,25 @@ class AutoEntryModule : Module() {
       AutoEntryEventBus.drain()
     }
 
+    Function("isAccessibilityEnabled") {
+      AutoEntryAccessibilityService.isServiceEnabled(this@AutoEntryModule.appContext.reactContext)
+    }
+
+    Function("openAccessibilitySettings") {
+      val context = this@AutoEntryModule.appContext.reactContext
+      if (context == null) {
+        false
+      } else {
+        try {
+          val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          context.startActivity(intent)
+          true
+        } catch (_: Throwable) {
+          false
+        }
+      }
+    }
+
     Function("openNotificationListenerSettings") {
       val context = this@AutoEntryModule.appContext.reactContext
       if (context == null) {

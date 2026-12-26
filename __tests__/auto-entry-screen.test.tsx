@@ -21,10 +21,14 @@ jest.mock('expo-router', () => {
 jest.mock('../src/lib/auto-entry', () => ({
   readAutoEntryStatus: jest.fn(),
   openNotificationListenerSettings: jest.fn(),
+  readAccessibilityEnabled: jest.fn(),
+  openAccessibilitySettings: jest.fn(),
 }));
 
 const mockReadStatus = autoEntryLib.readAutoEntryStatus as jest.Mock;
 const mockOpen = autoEntryLib.openNotificationListenerSettings as jest.Mock;
+const mockReadAccessibility = autoEntryLib.readAccessibilityEnabled as jest.Mock;
+const mockOpenAccessibility = autoEntryLib.openAccessibilitySettings as jest.Mock;
 
 describe('自动记账页', () => {
   beforeEach(() => {
@@ -32,6 +36,27 @@ describe('自动记账页', () => {
     useLedgerStore.setState({ revision: 0 });
     mockReadStatus.mockReset().mockReturnValue({ loaded: true, supported: true, enabled: true });
     mockOpen.mockReset().mockReturnValue(true);
+    mockReadAccessibility.mockReset().mockReturnValue(true);
+    mockOpenAccessibility.mockReset().mockReturnValue(true);
+  });
+
+  it('无障碍未开启时显示去开启入口并可跳转系统无障碍设置', async () => {
+    const { db } = await createTestDb();
+    mockReadAccessibility.mockReturnValue(false);
+    const openSpy = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined as never);
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.getByText('无障碍未开启')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('去开启无障碍'));
+    expect(mockOpenAccessibility).toHaveBeenCalledTimes(1);
+    expect(openSpy).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+  });
+
+  it('无障碍已开启时显示「无障碍已开启」且不显示去开启按钮', async () => {
+    const { db } = await createTestDb();
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.getByText('无障碍已开启')).toBeTruthy();
+    expect(screen.queryByLabelText('去开启无障碍')).toBeNull();
   });
 
   it('已开启时显示「已开启」，展示待确认数量并可跳转待确认与规则管理', async () => {

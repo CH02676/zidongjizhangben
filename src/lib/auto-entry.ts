@@ -13,6 +13,8 @@ interface AutoEntryNativeModule {
   getAutoEntryStatus?: () => { supported: boolean; enabled: boolean };
   drainAutoEntryNativeEvents?: () => NativeAutoEntryEvent[];
   openNotificationListenerSettings?: () => boolean;
+  isAccessibilityEnabled?: () => boolean;
+  openAccessibilitySettings?: () => boolean;
   subscribeAutoEntryNativeEvents?: (listener: (event: NativeAutoEntryEvent) => void) => { remove: () => void };
 }
 
@@ -60,6 +62,28 @@ export function openNotificationListenerSettings(): boolean {
   if (!mod?.openNotificationListenerSettings) return false;
   try {
     return Boolean(mod.openNotificationListenerSettings());
+  } catch {
+    return false;
+  }
+}
+
+/** 无障碍服务是否已开启；原生不可用时返回 false。 */
+export function readAccessibilityEnabled(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.isAccessibilityEnabled) return false;
+  try {
+    return Boolean(mod.isAccessibilityEnabled());
+  } catch {
+    return false;
+  }
+}
+
+/** 打开系统无障碍设置页；打不开返回 false，由调用方回退到应用设置页。 */
+export function openAccessibilitySettings(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.openAccessibilitySettings) return false;
+  try {
+    return Boolean(mod.openAccessibilitySettings());
   } catch {
     return false;
   }

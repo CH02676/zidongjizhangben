@@ -24,6 +24,7 @@ class AutoEntryNotificationListener : NotificationListenerService() {
       if (title.isBlank() && body.isBlank()) return
       AutoEntryEventBus.emit(
         mapOf(
+          "channel" to "notification",
           "packageName" to sbn.packageName,
           "title" to title,
           "text" to body,

@@ -5,7 +5,10 @@ import { useDb } from '@/db/DbProvider';
 import { countPendingEntries } from '@/db/repositories/pendingEntries';
 import { getSetting, setSetting } from '@/db/repositories/settings';
 import type { AppDb } from '@/db/types';
-import { openNotificationListenerSettings, readAutoEntryStatus, type AutoEntryStatus } from '@/lib/auto-entry';
+import {
+  openAccessibilitySettings, openNotificationListenerSettings, readAccessibilityEnabled,
+  readAutoEntryStatus, type AutoEntryStatus,
+} from '@/lib/auto-entry';
 import { errorMessage } from '@/lib/errors';
 import { useTapGuard } from '@/lib/useTapGuard';
 import { useLedgerStore } from '@/stores/ledger';
@@ -32,9 +35,13 @@ export default function AutoEntryScreen() {
   const revision = useLedgerStore((s) => s.revision);
   const bumpRevision = useLedgerStore((s) => s.bumpRevision);
   const [status, setStatus] = useState<AutoEntryStatus>(() => readAutoEntryStatus());
+  const [accessibilityEnabled, setAccessibilityEnabled] = useState(() => readAccessibilityEnabled());
   const [settingError, setSettingError] = useState('');
 
-  const refreshStatus = useCallback(() => { setStatus(readAutoEntryStatus()); }, []);
+  const refreshStatus = useCallback(() => {
+    setStatus(readAutoEntryStatus());
+    setAccessibilityEnabled(readAccessibilityEnabled());
+  }, []);
 
   useFocusEffect(useCallback(() => {
     bumpRevision();
@@ -65,6 +72,13 @@ export default function AutoEntryScreen() {
     }
   };
 
+  const onOpenAccessibility = () => {
+    const opened = openAccessibilitySettings();
+    if (!opened) {
+      Promise.resolve(Linking.openSettings()).catch(() => {});
+    }
+  };
+
   const statusText = !status.supported ? '当前环境不支持通知监听' : status.enabled ? '已开启' : '未开启';
 
   return (
@@ -85,7 +99,23 @@ export default function AutoEntryScreen() {
           <Switch accessibilityLabel="通知监听捕获开关" value={view.enabled} onValueChange={onToggle} />
         </View>
         {settingError ? <Text style={styles.error}>{settingError}</Text> : null}
-        <Text style={styles.hint}>开启后自动识别微信支付、支付宝与银行 App 的付款通知；解析与去重只在本机完成，不保存通知原文。</Text>
+        <Text style={styles.hint}>开启后自动识别微信支付、支付宝、银行 App 与常用消费类 App 的付款通知；解析与去重只在本机完成，不保存通知原文。</Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>无障碍读取</Text>
+        <View style={styles.row}>
+          <Text style={styles.label}>无障碍服务</Text>
+          <Text style={[styles.value, accessibilityEnabled ? styles.valueOk : styles.valueOff]}>
+            {accessibilityEnabled ? '无障碍已开启' : '无障碍未开启'}
+          </Text>
+        </View>
+        {!accessibilityEnabled ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="去开启无障碍" style={styles.primaryBtn} onPress={onOpenAccessibility}>
+            <Text style={styles.primaryText}>去开启无障碍服务</Text>
+          </Pressable>
+        ) : null}
+        <Text style={styles.hint}>通知内容被隐藏或未弹出时，读取微信/支付宝支付与退款页面文本兜底；只在本机内存解析，不保存原文。</Text>
       </View>
 
       <View style={styles.card}>

@@ -22,23 +22,23 @@
 
 ## Task 1: 无障碍原生服务与 JS 渠道
 
-- [ ] `AutoEntryAccessibilityService.kt`：监听 `TYPE_WINDOW_STATE_CHANGED|TYPE_WINDOW_CONTENT_CHANGED`，仅白名单包名；递归收集可见节点文本；仅当文本同时含支付/退款关键词与金额时发事件；同签名 15 秒内节流；`channel="accessibility"`、`title=""`、`text` 合并文本、`postedAt` 毫秒、`key` 为窗口 id；不写日志、不落盘。
-- [ ] `res/xml/auto_entry_accessibility_config.xml` 与 Manifest 注册（`BIND_ACCESSIBILITY_SERVICE`、packageNames 仅微信/支付宝）。
-- [ ] `AutoEntryModule.kt` / `AutoEntryModule.ts`：新增 `isAccessibilityEnabled`、`openAccessibilitySettings`。
-- [ ] 原生通知事件补充 `channel="notification"`；`NativeAutoEntryEvent` 增加可选 `channel` / `sender`。
-- [ ] `src/lib/auto-entry.ts`：`readAccessibilityEnabled`、`openAccessibilitySettings`（安全降级）。
-- [ ] `events.ts`：`toAutoEntryEvent` 透传 `channel`（缺省 `notification`）。
-- [ ] `parsers/index.ts`：无障碍事件按来源合成解析器标题（微信→「微信支付」、支付宝→「支付宝」）。
-- [ ] `parsers/common.ts`：明确的支付成功短语（已支付/支付成功/付款成功/已付款/已扣款/扣款成功）优先判为支出，避免「支付成功，对方已收款」被误判为收入。
-- [ ] `parsers/wechat.ts` / `alipay.ts`：`收款方` 支持冒号或空白分隔（适配界面文本拼接）。
-- [ ] 测试：`__tests__/auto-entry-accessibility.test.ts`、`__tests__/auto-entry-events.test.ts`、`__tests__/auto-entry-bridge.test.ts`、`__tests__/auto-entry-parser-wechat.test.ts`。
-- [ ] 监听组件按事件渠道读取对应开关（`auto_entry_channel_accessibility`，缺省开启）。
+- [x] `AutoEntryAccessibilityService.kt`：监听 `TYPE_WINDOW_STATE_CHANGED|TYPE_WINDOW_CONTENT_CHANGED`，仅白名单包名；递归收集可见节点文本；仅当文本同时含支付/退款关键词与金额时发事件；同签名 15 秒内节流；`channel="accessibility"`、`title=""`、`text` 合并文本、`postedAt` 毫秒、`key` 为窗口 id；不写日志、不落盘。
+- [x] `res/xml/auto_entry_accessibility_config.xml` 与 Manifest 注册（`BIND_ACCESSIBILITY_SERVICE`、packageNames 仅微信/支付宝）。
+- [x] `AutoEntryModule.kt` / `AutoEntryModule.ts`：新增 `isAccessibilityEnabled`、`openAccessibilitySettings`。
+- [x] 原生通知事件补充 `channel="notification"`；`NativeAutoEntryEvent` 增加可选 `channel` / `sender`。
+- [x] `src/lib/auto-entry.ts`：`readAccessibilityEnabled`、`openAccessibilitySettings`（安全降级）。
+- [x] `events.ts`：`toAutoEntryEvent` 透传 `channel`（缺省 `notification`）。
+- [x] `parsers/index.ts`：无障碍事件按来源合成解析器标题（微信→「微信支付」、支付宝→「支付宝」）。
+- [x] `parsers/common.ts`：明确的支付成功短语（已支付/支付成功/付款成功/已付款/已扣款/扣款成功）优先判为支出，避免「支付成功，对方已收款」被误判为收入。
+- [x] `parsers/wechat.ts` / `alipay.ts`：`收款方` 支持冒号或空白分隔（适配界面文本拼接）。
+- [x] 测试：`__tests__/auto-entry-accessibility.test.ts`、`__tests__/auto-entry-events.test.ts`、`__tests__/auto-entry-bridge.test.ts`、`__tests__/auto-entry-parser-wechat.test.ts`。
+- [x] 监听组件按事件渠道读取对应开关（`auto_entry_channel_accessibility`，缺省开启）。
 
 ## Task 2: 无障碍状态入口与解析联调
 
-- [ ] 自动记账页新增「无障碍读取」卡片：状态「无障碍已开启/无障碍未开启」、未开启时显示「去开启无障碍」按钮（调 `openAccessibilitySettings`，失败回退 `Linking.openSettings`）。
-- [ ] 测试：`__tests__/auto-entry-screen.test.tsx` 覆盖状态展示与跳转。
-- [ ] 流水线测试：隐藏通知（`1个联系人发来1条消息`）忽略 → 无障碍凭证页文本进入待确认（含商户「曹光乾」）→ 确认学习规则；通知与无障碍同一笔 90 秒内跨渠道合并并补全商户。
+- [x] 自动记账页新增「无障碍读取」卡片：状态「无障碍已开启/无障碍未开启」、未开启时显示「去开启无障碍」按钮（调 `openAccessibilitySettings`，失败回退 `Linking.openSettings`）。
+- [x] 测试：`__tests__/auto-entry-screen.test.tsx` 覆盖状态展示与跳转。
+- [x] 流水线测试：隐藏通知（`1个联系人发来1条消息`）忽略 → 无障碍凭证页文本进入待确认（含商户「曹光乾」）→ 确认学习规则；通知与无障碍同一笔 90 秒内跨渠道合并并补全商户。
 
 ## Task 3: 银行短信广播接收器
 

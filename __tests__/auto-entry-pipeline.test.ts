@@ -1,6 +1,6 @@
 import { createAccount } from '../src/db/repositories/accounts';
 import { createCategory, setCategoryArchived } from '../src/db/repositories/categories';
-import { getAutoImportRule, upsertAutoImportRule } from '../src/db/repositories/autoImportRules';
+import { getAutoImportRule, listAutoImportRules, upsertAutoImportRule } from '../src/db/repositories/autoImportRules';
 import { listPendingEntries } from '../src/db/repositories/pendingEntries';
 import { createTransaction, getTransaction, listTransactionsByRange } from '../src/db/repositories/transactions';
 import { confirmPendingEntry } from '../src/features/auto-entry/actions';
@@ -231,6 +231,37 @@ describe('自动记账流水线', () => {
     expect(listPendingEntries(db, 'pending')[0]).toMatchObject({
       source: 'app', type: 'income', merchant: '美团', categoryHint: '退款',
     });
+  });
+
+  it('隐藏通知不解析，无障碍凭证文本兜底进入待确认并学习收款方规则', async () => {
+    const { db } = await setup();
+    const hidden = processAutoEntryEvent(db, wechatEvent({ title: '微信', text: '1个联系人发来1条消息' }));
+    expect(hidden).toEqual({ kind: 'ignored', reason: 'unparsed' });
+    const outcome = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: '微信支付凭证 使用零钱支付 ¥ 0.01 收款方 曹光乾 交易状态 支付成功，对方已收款 查看账单详情',
+      postedAt: '2026-12-26T12:00:05',
+    });
+    expect(outcome).toMatchObject({ kind: 'pending', amount: 1, type: 'expense' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ source: 'wechat', channel: 'accessibility', type: 'expense', amount: 1, merchant: '曹光乾' });
+    confirmPendingEntry(db, pending[0].id);
+    expect(listAutoImportRules(db)[0]).toMatchObject({ source: 'wechat', matchType: 'merchant', matchValue: '曹光乾' });
+  });
+
+  it('通知与无障碍描述同一笔支付时跨渠道合并并补全商户', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, wechatEvent({ text: '已支付¥0.01', postedAt: '2026-12-26T12:00:00' }));
+    const accOutcome = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: '微信支付凭证 使用零钱支付 ¥ 0.01 收款方 曹光乾 交易状态 支付成功，对方已收款',
+      postedAt: '2026-12-26T12:00:10',
+    });
+    expect(accOutcome).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ source: 'wechat', channel: 'notification', amount: 1, merchant: '曹光乾' });
   });
 
   it('个人转账默认支出进待确认并提示「转账与往来」；本人账户关键词记为 transfer', async () => {

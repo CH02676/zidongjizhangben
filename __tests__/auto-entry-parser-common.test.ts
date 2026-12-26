@@ -48,6 +48,7 @@ describe('解析器公共工具', () => {
     expect(classifyDirection('付款成功¥18.00')).toBe('expense');
     expect(classifyDirection('转账成功¥100.00')).toBe('expense');
     expect(classifyDirection('信用卡还款成功¥500.00')).toBe('expense');
+    expect(classifyDirection('交易状态 支付成功，对方已收款')).toBe('expense');
     expect(classifyDirection('今天天气不错')).toBe('unknown');
   });
 
