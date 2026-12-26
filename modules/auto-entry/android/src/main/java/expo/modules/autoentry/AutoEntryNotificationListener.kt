@@ -8,6 +8,16 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
 class AutoEntryNotificationListener : NotificationListenerService() {
+  override fun onListenerConnected() {
+    super.onListenerConnected()
+    connected = true
+  }
+
+  override fun onListenerDisconnected() {
+    super.onListenerDisconnected()
+    connected = false
+  }
+
   override fun onNotificationPosted(sbn: StatusBarNotification?) {
     if (sbn == null) return
     try {
@@ -24,6 +34,7 @@ class AutoEntryNotificationListener : NotificationListenerService() {
       if (title.isBlank() && body.isBlank()) return
       AutoEntryEventBus.emit(
         mapOf(
+          "channel" to "notification",
           "packageName" to sbn.packageName,
           "title" to title,
           "text" to body,
@@ -37,6 +48,10 @@ class AutoEntryNotificationListener : NotificationListenerService() {
   }
 
   companion object {
+    @Volatile
+    var connected: Boolean = false
+      private set
+
     /** 读取系统「通知使用权」白名单，判断本应用的监听服务是否已开启。 */
     fun isListenerEnabled(context: Context?): Boolean {
       if (context == null) return false

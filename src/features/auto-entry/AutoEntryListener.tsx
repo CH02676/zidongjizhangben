@@ -2,15 +2,22 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useDb } from '../../db/DbProvider';
 import { getSetting } from '../../db/repositories/settings';
-import { drainAutoEntryEvents, subscribeAutoEntryEvents, type NativeAutoEntryEvent } from '../../lib/auto-entry';
+import {
+  drainAutoEntryEvents, startKeepAlive, subscribeAutoEntryEvents, type NativeAutoEntryEvent,
+} from '../../lib/auto-entry';
 import { formatYuan } from '../../lib/money';
 import { useLedgerStore } from '../../stores/ledger';
 import { radius, spacing } from '../../theme/tokens';
 import { toAutoEntryEvent } from './events';
 import { processAutoEntryEvent } from './pipeline';
-import type { PipelineOutcome } from './types';
+import type { AutoEntryEvent, PipelineOutcome } from './types';
 
 const TOAST_DURATION_MS = 2500;
+
+const CHANNEL_SETTING_KEYS = {
+  notification: 'auto_entry_channel_notification',
+  accessibility: 'auto_entry_channel_accessibility',
+} as const;
 
 export function outcomeToastText(outcome: PipelineOutcome): string | null {
   if (outcome.kind === 'recorded') return `已自动记账 ${formatYuan(outcome.amount)}`;
@@ -36,16 +43,25 @@ export function AutoEntryListener() {
   }, []);
 
   const handleEvent = useCallback((native: NativeAutoEntryEvent) => {
+    const channel = native.channel === 'accessibility' ? 'accessibility' : 'notification';
+    const settingKey = CHANNEL_SETTING_KEYS[channel];
     let enabled = false;
     try {
-      enabled = getSetting(db, 'auto_entry_channel_notification') !== '0';
+      enabled = getSetting(db, settingKey) !== '0';
     } catch {
       return;
     }
     if (!enabled) return;
+    let event: AutoEntryEvent | null = null;
+    try {
+      event = toAutoEntryEvent(native);
+    } catch {
+      return;
+    }
+    if (!event) return;
     let outcome: PipelineOutcome | null = null;
     try {
-      outcome = processAutoEntryEvent(db, toAutoEntryEvent(native));
+      outcome = processAutoEntryEvent(db, event);
     } catch {
       return;
     }
@@ -61,6 +77,7 @@ export function AutoEntryListener() {
 
   useEffect(() => {
     mountedRef.current = true;
+    startKeepAlive();
     drainAutoEntryEvents().forEach(handleEvent);
     const subscription = subscribeAutoEntryEvents(handleEvent);
     return () => {

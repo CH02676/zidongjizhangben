@@ -37,10 +37,13 @@ const REFUND_RE = /(已退回|已退还|退回|退还|退款)/;
 const INCOME_RE = /(收款到账|已收款|已收钱|收款成功|收到(?:一笔)?(?:转账|付款|红包)|已收到|到账|入账|收入|转入|来自.+?的(?:付款|转账|红包)|收款\s*[¥￥])/;
 const EXPENSE_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|消费|支出|付款|还款|转账|已转账|转出|取现|提现|你已转账|付款给)/;
 
-/** 方向映射：待收款 / 退回 / 收入 / 支出，按此优先级匹配。 */
+const STRONG_EXPENSE_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功)/;
+
+/** 方向映射：待收款 / 退回 / 明确的支付成功 / 收入 / 支出，按此优先级匹配。 */
 export function classifyDirection(text: string): Direction {
   if (PENDING_RECEIPT_RE.test(text)) return 'pending';
   if (REFUND_RE.test(text)) return 'refund';
+  if (STRONG_EXPENSE_RE.test(text)) return 'expense';
   if (INCOME_RE.test(text)) return 'income';
   if (EXPENSE_RE.test(text)) return 'expense';
   return 'unknown';
@@ -64,13 +67,13 @@ export function extractByPatterns(text: string, patterns: RegExp[]): string | nu
   return null;
 }
 
-const SELF_TRANSFER_DIRECT_RE = /(还款|提现|余额宝|零钱通|本人)/;
+const SELF_TRANSFER_DIRECT_RE = /(还款|提现|本人|转入余额宝|转出余额宝|余额宝转入|余额宝转出|转入零钱通|转出零钱通|零钱通转入|零钱通转出)/;
 
-/** 本人账户关键词 → 内部划转。对「信用卡/花呗」做语境收敛，避免把日常消费误判为转账。 */
+/** 本人账户关键词 → 内部划转。对「余额宝/零钱通/花呗/信用卡」做语境收敛，避免把日常消费误判为转账。 */
 export function detectSelfTransfer(text: string, merchant: string | null): boolean {
   const combined = `${text} ${merchant ?? ''}`;
   if (SELF_TRANSFER_DIRECT_RE.test(combined)) return true;
-  if (/花呗/.test(combined) && !/花呗(付款|支付|消费)/.test(combined)) return true;
+  if (/花呗/.test(combined) && /(还款|转入|转出|充值)/.test(combined) && !/花呗(付款|支付|消费)/.test(combined)) return true;
   if (/信用卡/.test(combined) && /(转账|转入|转出|充值)/.test(combined)) return true;
   return false;
 }

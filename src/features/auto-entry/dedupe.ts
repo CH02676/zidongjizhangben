@@ -57,27 +57,61 @@ function timeDiffMs(a: string, b: string): number {
   return Math.abs(new Date(a).getTime() - new Date(b).getTime());
 }
 
+function isOutflowType(type: string): boolean {
+  return type === 'expense' || type === 'transfer';
+}
+
+/** 支出与转账都属于流出，同一笔支付在通知/无障碍里可能被一方识别为转账（如付款方式里有余额宝字样），视为兼容。 */
+function typesCompatible(a: string, b: string): boolean {
+  return a === b || (isOutflowType(a) && isOutflowType(b));
+}
+
+function isWalletBankPair(a: SourceGroup, b: SourceGroup): boolean {
+  const wallet = (g: SourceGroup) => g === 'wechat' || g === 'alipay';
+  return (a === 'bank' && wallet(b)) || (b === 'bank' && wallet(a));
+}
+
 /**
  * 判断候选与一个已有目标是否重复：
  * - 双方都有单号时以单号为准（相同 → 重复；不同 → 两笔，不按时间/商户合并）；
- * - 否则要求同来源组、同方向、同金额、商户兼容，且时间差在窗口内。
+ * - 消费类 App 订单通知与支付渠道通知描述同一笔流出时合并；
+ * - 支付宝/微信与银行通知/短信（银行卡扣款）描述同一笔支付时合并；
+ * - 无障碍同一页面的多次快照（同源同渠道）合并；
+ * - 其余情况要求同来源组、同渠道、方向兼容、同金额、商户兼容，且时间差在窗口内（同渠道同金额视为两笔）。
  */
 export function isDuplicateCandidate(candidate: DedupeCandidate, target: DedupeTarget, windowMs: number): boolean {
   if (candidate.externalId && target.externalId) return candidate.externalId === target.externalId;
+
+  const sameAmount = target.amount === candidate.amount;
+  const compatibleMerchant = merchantsCompatible(candidate.merchant, target.merchant);
+  const withinWindow = timeDiffMs(candidate.occurredAt, target.occurredAt) <= windowMs;
+
   // 消费类 App 的订单通知与微信/支付宝/银行的支付通知可能描述同一笔支出：跨来源合并，互补商户信息。
-  if (candidate.type === 'expense' && target.type === 'expense' && (candidate.source === 'app') !== (target.source === 'app')) {
-    if (target.amount !== candidate.amount) return false;
-    if (!merchantsCompatible(candidate.merchant, target.merchant)) return false;
-    return timeDiffMs(candidate.occurredAt, target.occurredAt) <= windowMs;
+  const appBridge = (candidate.source === 'app') !== (target.source === 'app');
+  if (appBridge && isOutflowType(candidate.type) && isOutflowType(target.type)) {
+    return sameAmount && compatibleMerchant && withinWindow;
   }
-  // 时间窗口合并只用于跨渠道识别同一笔支付；同渠道同金额可能是接连发生的两笔真实支付。
+
+  const cg = sourceGroup(candidate.source);
+  const tg = sourceGroup(target.source);
+  if (!cg || !tg) return false;
+
+  // 银行卡扣款会同时来支付宝/微信通知和银行通知/短信：跨钱包与银行合并（仅流出，避免两笔到账被误并）。
+  if (cg !== tg && isWalletBankPair(cg, tg)) {
+    return isOutflowType(candidate.type) && isOutflowType(target.type)
+      && sameAmount && compatibleMerchant && withinWindow;
+  }
+
+  if (cg !== tg) return false;
+
+  // 无障碍读取同一页面的多次快照（同源同渠道）合并，避免一次付款生成多条待确认。
+  if (candidate.channel === 'accessibility' && target.channel === 'accessibility') {
+    return typesCompatible(candidate.type, target.type) && sameAmount && compatibleMerchant && withinWindow;
+  }
+
+  // 其余时间窗口合并不用于同渠道同金额：可能是接连发生的两笔真实支付。
   if (candidate.channel && target.channel && candidate.channel === target.channel) return false;
-  const group = sourceGroup(candidate.source);
-  if (!group || sourceGroup(target.source) !== group) return false;
-  if (target.type !== candidate.type) return false;
-  if (target.amount !== candidate.amount) return false;
-  if (!merchantsCompatible(candidate.merchant, target.merchant)) return false;
-  return timeDiffMs(candidate.occurredAt, target.occurredAt) <= windowMs;
+  return typesCompatible(candidate.type, target.type) && sameAmount && compatibleMerchant && withinWindow;
 }
 
 export function findDuplicate(candidate: DedupeCandidate, targets: DedupeTarget[], windowMs: number): DedupeTarget | null {

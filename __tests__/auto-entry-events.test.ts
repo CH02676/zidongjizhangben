@@ -22,4 +22,11 @@ describe('toAutoEntryEvent', () => {
     expect(event.eventId).toBeNull();
     expect(event.postedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
   });
+
+  it('无障碍事件透传 channel 与 packageName', () => {
+    const postedAt = new Date(2026, 11, 26, 12, 0, 0).getTime();
+    expect(toAutoEntryEvent({
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '', text: '支付成功 ¥0.01', postedAt, key: null,
+    })).toMatchObject({ channel: 'accessibility', packageName: 'com.tencent.mm', text: '支付成功 ¥0.01' });
+  });
 });

@@ -3,6 +3,7 @@ import { getAccount } from '../../db/repositories/accounts';
 import { incrementAutoImportRuleHit, listAutoImportRules } from '../../db/repositories/autoImportRules';
 import { getCategory } from '../../db/repositories/categories';
 import { createPendingEntry, enrichPendingEntry, listPendingEntries } from '../../db/repositories/pendingEntries';
+import { getSetting, setSetting } from '../../db/repositories/settings';
 import { createTransaction, getTransactionByExternalId, listTransactionsByRange } from '../../db/repositories/transactions';
 import { shiftSeconds } from '../../lib/date';
 import { errorMessage } from '../../lib/errors';
@@ -16,6 +17,7 @@ import { toDedupeType } from './parsers/common';
 import { resolveSource } from './packages';
 import { findMatchingRule } from './rules';
 import type { AutoEntryEvent, ParsedCandidate, PipelineOutcome } from './types';
+import { WECHAT_NOTICE_HIDDEN_SETTING, isWechatHiddenNoticeText } from './wechat-notice';
 
 export type { PipelineOutcome };
 
@@ -93,8 +95,15 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
   try {
     const source = resolveSource(event);
     if (!source) return { kind: 'ignored', reason: 'filtered' };
+    const wechatNotification = source === 'wechat' && event.channel === 'notification';
+    if (wechatNotification && isWechatHiddenNoticeText(event.text)) {
+      setSetting(db, WECHAT_NOTICE_HIDDEN_SETTING, '1');
+    }
     const candidate = parseAutoEntryEvent(event, source);
     if (!candidate) return { kind: 'ignored', reason: 'unparsed' };
+    if (wechatNotification && getSetting(db, WECHAT_NOTICE_HIDDEN_SETTING) === '1') {
+      setSetting(db, WECHAT_NOTICE_HIDDEN_SETTING, '0');
+    }
     const occurredAt = event.postedAt;
     const dedupeCandidate: DedupeCandidate = {
       source, type: toDedupeType(candidate.type), amount: candidate.amount,

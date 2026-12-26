@@ -6,13 +6,23 @@ export type AutoEntryStatus = {
   loaded: boolean;
   supported: boolean;
   enabled: boolean;
+  connected?: boolean;
   error?: string;
 };
 
 interface AutoEntryNativeModule {
-  getAutoEntryStatus?: () => { supported: boolean; enabled: boolean };
+  getAutoEntryStatus?: () => { supported: boolean; enabled: boolean; connected?: boolean };
   drainAutoEntryNativeEvents?: () => NativeAutoEntryEvent[];
   openNotificationListenerSettings?: () => boolean;
+  isAccessibilityEnabled?: () => boolean;
+  isAccessibilityConnected?: () => boolean;
+  openAccessibilitySettings?: () => boolean;
+  openWechat?: () => boolean;
+  startKeepAlive?: () => boolean;
+  isKeepAliveRunning?: () => boolean;
+  isIgnoringBatteryOptimizations?: () => boolean;
+  openBatteryOptimizationSettings?: () => boolean;
+  openAutoStartSettings?: () => boolean;
   subscribeAutoEntryNativeEvents?: (listener: (event: NativeAutoEntryEvent) => void) => { remove: () => void };
 }
 
@@ -31,7 +41,9 @@ export function readAutoEntryStatus(): AutoEntryStatus {
   if (!mod.getAutoEntryStatus) return { loaded: true, supported: false, enabled: false, error: '原生模块缺少状态接口' };
   try {
     const status = mod.getAutoEntryStatus();
-    return { loaded: true, supported: status.supported, enabled: status.enabled };
+    const result: AutoEntryStatus = { loaded: true, supported: status.supported, enabled: status.enabled };
+    if (typeof status.connected === 'boolean') result.connected = status.connected;
+    return result;
   } catch (error) {
     return {
       loaded: true,
@@ -60,6 +72,101 @@ export function openNotificationListenerSettings(): boolean {
   if (!mod?.openNotificationListenerSettings) return false;
   try {
     return Boolean(mod.openNotificationListenerSettings());
+  } catch {
+    return false;
+  }
+}
+
+/** 无障碍服务是否已开启；原生不可用时返回 false。 */
+export function readAccessibilityEnabled(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.isAccessibilityEnabled) return false;
+  try {
+    return Boolean(mod.isAccessibilityEnabled());
+  } catch {
+    return false;
+  }
+}
+
+/** 无障碍服务当前是否实际连接（已授权但被系统解绑时为 false）。 */
+export function readAccessibilityConnected(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.isAccessibilityConnected) return false;
+  try {
+    return Boolean(mod.isAccessibilityConnected());
+  } catch {
+    return false;
+  }
+}
+
+/** 打开系统无障碍设置页；打不开返回 false，由调用方回退到应用设置页。 */
+export function openAccessibilitySettings(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.openAccessibilitySettings) return false;
+  try {
+    return Boolean(mod.openAccessibilitySettings());
+  } catch {
+    return false;
+  }
+}
+
+/** 打开微信主界面（用于引导用户开启「通知显示消息详情」）；原生不可用时返回 false。 */
+export function openWechatApp(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.openWechat) return false;
+  try {
+    return Boolean(mod.openWechat());
+  } catch {
+    return false;
+  }
+}
+
+/** 启动前台常驻保活服务；原生不可用时返回 false。 */
+export function startKeepAlive(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.startKeepAlive) return false;
+  try {
+    return Boolean(mod.startKeepAlive());
+  } catch {
+    return false;
+  }
+}
+
+export function readKeepAliveRunning(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.isKeepAliveRunning) return false;
+  try {
+    return Boolean(mod.isKeepAliveRunning());
+  } catch {
+    return false;
+  }
+}
+
+export function readIgnoringBatteryOptimizations(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.isIgnoringBatteryOptimizations) return false;
+  try {
+    return Boolean(mod.isIgnoringBatteryOptimizations());
+  } catch {
+    return false;
+  }
+}
+
+export function openBatteryOptimizationSettings(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.openBatteryOptimizationSettings) return false;
+  try {
+    return Boolean(mod.openBatteryOptimizationSettings());
+  } catch {
+    return false;
+  }
+}
+
+export function openAutoStartSettings(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.openAutoStartSettings) return false;
+  try {
+    return Boolean(mod.openAutoStartSettings());
   } catch {
     return false;
   }

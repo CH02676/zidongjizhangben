@@ -3,6 +3,15 @@ type MockState = {
   status?: () => { supported: boolean; enabled: boolean };
   drain?: () => unknown;
   open?: () => boolean;
+  accessibility?: () => boolean;
+  accessibilityConnected?: () => boolean;
+  openAccessibility?: () => boolean;
+  openWechat?: () => boolean;
+  keepAlive?: () => boolean;
+  keepAliveRunning?: () => boolean;
+  batteryIgnored?: () => boolean;
+  openBattery?: () => boolean;
+  openAutoStart?: () => boolean;
   subscribe?: (listener: (event: unknown) => void) => { remove: () => void };
 };
 
@@ -14,14 +23,26 @@ jest.mock('../modules/auto-entry', () => {
     getAutoEntryStatus: () => (mockState.status ?? (() => ({ supported: true, enabled: true })))(),
     drainAutoEntryNativeEvents: () => (mockState.drain ?? (() => []))(),
     openNotificationListenerSettings: () => (mockState.open ?? (() => true))(),
+    isAccessibilityEnabled: () => (mockState.accessibility ?? (() => true))(),
+    isAccessibilityConnected: () => (mockState.accessibilityConnected ?? (() => true))(),
+    openAccessibilitySettings: () => (mockState.openAccessibility ?? (() => true))(),
+    openWechat: () => (mockState.openWechat ?? (() => true))(),
+    startKeepAlive: () => (mockState.keepAlive ?? (() => true))(),
+    isKeepAliveRunning: () => (mockState.keepAliveRunning ?? (() => true))(),
+    isIgnoringBatteryOptimizations: () => (mockState.batteryIgnored ?? (() => true))(),
+    openBatteryOptimizationSettings: () => (mockState.openBattery ?? (() => true))(),
+    openAutoStartSettings: () => (mockState.openAutoStart ?? (() => true))(),
     subscribeAutoEntryNativeEvents: (listener: (event: unknown) => void) =>
       (mockState.subscribe ?? (() => ({ remove: () => {} })))(listener),
   };
 });
 
 import {
-  drainAutoEntryEvents, openNotificationListenerSettings, readAutoEntryStatus,
-  subscribeAutoEntryEvents, type NativeAutoEntryEvent,
+  drainAutoEntryEvents, openAccessibilitySettings, openAutoStartSettings,
+  openBatteryOptimizationSettings, openNotificationListenerSettings, openWechatApp,
+  readAccessibilityConnected, readAccessibilityEnabled, readAutoEntryStatus,
+  readIgnoringBatteryOptimizations, readKeepAliveRunning,
+  startKeepAlive, subscribeAutoEntryEvents, type NativeAutoEntryEvent,
 } from '../src/lib/auto-entry';
 
 const event: NativeAutoEntryEvent = {
@@ -35,7 +56,54 @@ describe('auto-entry 原生桥', () => {
     delete mockState.status;
     delete mockState.drain;
     delete mockState.open;
+    delete mockState.accessibility;
+    delete mockState.accessibilityConnected;
+    delete mockState.openAccessibility;
+    delete mockState.openWechat;
+    delete mockState.keepAlive;
+    delete mockState.keepAliveRunning;
+    delete mockState.batteryIgnored;
+    delete mockState.openBattery;
+    delete mockState.openAutoStart;
     delete mockState.subscribe;
+  });
+
+  it('保活与电池优化桥接透传并安全降级', () => {
+    expect(startKeepAlive()).toBe(true);
+    expect(readKeepAliveRunning()).toBe(true);
+    expect(readIgnoringBatteryOptimizations()).toBe(true);
+    expect(openBatteryOptimizationSettings()).toBe(true);
+    expect(openAutoStartSettings()).toBe(true);
+    mockState.keepAlive = () => { throw new Error('boom'); };
+    mockState.keepAliveRunning = () => { throw new Error('boom'); };
+    mockState.batteryIgnored = () => { throw new Error('boom'); };
+    mockState.openBattery = () => false;
+    mockState.openAutoStart = () => false;
+    expect(startKeepAlive()).toBe(false);
+    expect(readKeepAliveRunning()).toBe(false);
+    expect(readIgnoringBatteryOptimizations()).toBe(false);
+    expect(openBatteryOptimizationSettings()).toBe(false);
+    expect(openAutoStartSettings()).toBe(false);
+  });
+
+  it('readAccessibilityEnabled 与 openAccessibilitySettings 透传并安全降级', () => {
+    expect(readAccessibilityEnabled()).toBe(true);
+    expect(readAccessibilityConnected()).toBe(true);
+    expect(openAccessibilitySettings()).toBe(true);
+    mockState.accessibility = () => { throw new Error('disabled'); };
+    mockState.accessibilityConnected = () => { throw new Error('boom'); };
+    mockState.openAccessibility = () => false;
+    expect(readAccessibilityEnabled()).toBe(false);
+    expect(readAccessibilityConnected()).toBe(false);
+    expect(openAccessibilitySettings()).toBe(false);
+  });
+
+  it('openWechatApp 透传并安全降级', () => {
+    expect(openWechatApp()).toBe(true);
+    mockState.openWechat = () => false;
+    expect(openWechatApp()).toBe(false);
+    mockState.openWechat = () => { throw new Error('boom'); };
+    expect(openWechatApp()).toBe(false);
   });
 
   it('drainAutoEntryEvents 返回事件数组，异常、非数组或缺失返回空数组', () => {

@@ -1,7 +1,8 @@
 import { createAccount } from '../src/db/repositories/accounts';
 import { createCategory, setCategoryArchived } from '../src/db/repositories/categories';
-import { getAutoImportRule, upsertAutoImportRule } from '../src/db/repositories/autoImportRules';
+import { getAutoImportRule, listAutoImportRules, upsertAutoImportRule } from '../src/db/repositories/autoImportRules';
 import { listPendingEntries } from '../src/db/repositories/pendingEntries';
+import { getSetting } from '../src/db/repositories/settings';
 import { createTransaction, getTransaction, listTransactionsByRange } from '../src/db/repositories/transactions';
 import { confirmPendingEntry } from '../src/features/auto-entry/actions';
 import { processAutoEntryEvent } from '../src/features/auto-entry/pipeline';
@@ -231,6 +232,88 @@ describe('自动记账流水线', () => {
     expect(listPendingEntries(db, 'pending')[0]).toMatchObject({
       source: 'app', type: 'income', merchant: '美团', categoryHint: '退款',
     });
+  });
+
+  it('检测到微信隐藏通知时记录提示标记，恢复可见支付通知后清除', async () => {
+    const { db } = await setup();
+    expect(processAutoEntryEvent(db, wechatEvent({ title: '微信', text: '1个联系人发来1条消息' }))).toEqual({ kind: 'ignored', reason: 'unparsed' });
+    expect(getSetting(db, 'wechat_notice_hidden_detected')).toBe('1');
+    expect(processAutoEntryEvent(db, wechatEvent({ text: '已支付¥0.01' }))).toMatchObject({ kind: 'pending', amount: 1 });
+    expect(getSetting(db, 'wechat_notice_hidden_detected')).toBe('0');
+  });
+
+  it('隐藏通知不解析，无障碍凭证文本兜底进入待确认并学习收款方规则', async () => {
+    const { db } = await setup();
+    const hidden = processAutoEntryEvent(db, wechatEvent({ title: '微信', text: '1个联系人发来1条消息' }));
+    expect(hidden).toEqual({ kind: 'ignored', reason: 'unparsed' });
+    const outcome = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: '微信支付凭证 使用零钱支付 ¥ 0.01 收款方 曹光乾 交易状态 支付成功，对方已收款 查看账单详情',
+      postedAt: '2026-12-26T12:00:05',
+    });
+    expect(outcome).toMatchObject({ kind: 'pending', amount: 1, type: 'expense' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ source: 'wechat', channel: 'accessibility', type: 'expense', amount: 1, merchant: '曹光乾' });
+    confirmPendingEntry(db, pending[0].id);
+    expect(listAutoImportRules(db)[0]).toMatchObject({ source: 'wechat', matchType: 'merchant', matchValue: '曹光乾' });
+  });
+
+  it('通知与无障碍描述同一笔支付时跨渠道合并并补全商户', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, wechatEvent({ text: '已支付¥0.01', postedAt: '2026-12-26T12:00:00' }));
+    const accOutcome = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: '微信支付凭证 使用零钱支付 ¥ 0.01 收款方 曹光乾 交易状态 支付成功，对方已收款',
+      postedAt: '2026-12-26T12:00:10',
+    });
+    expect(accOutcome).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ source: 'wechat', channel: 'notification', amount: 1, merchant: '曹光乾' });
+  });
+
+  it('支付宝银行卡付款：银行通知 + 支付宝通知 + 两次无障碍快照只生成一条待确认', async () => {
+    const { db } = await setup();
+    const bank = processAutoEntryEvent(db, {
+      channel: 'notification', packageName: 'com.icbc', title: '工商银行',
+      text: '您尾号1234的储蓄卡支出人民币0.01元', postedAt: '2026-12-26T13:39:31',
+    });
+    const alipay = processAutoEntryEvent(db, {
+      channel: 'notification', packageName: 'com.eg.android.AlipayGphone', title: '支付宝',
+      text: '付款成功¥0.01', postedAt: '2026-12-26T13:39:32',
+    });
+    const acc1 = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.eg.android.AlipayGphone', title: '',
+      text: '支付成功 ¥0.01 付款方式 余额宝', postedAt: '2026-12-26T13:39:35',
+    });
+    const acc2 = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.eg.android.AlipayGphone', title: '',
+      text: '支付成功 ¥0.01 付款方式 余额宝', postedAt: '2026-12-26T13:39:38',
+    });
+    expect(bank).toMatchObject({ kind: 'pending', type: 'expense', amount: 1 });
+    expect(alipay).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    expect(acc1).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    expect(acc2).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ source: 'bank', type: 'expense', amount: 1 });
+  });
+
+  it('无障碍同页面多次快照只生成一条待确认，使用余额宝付款不误判为转账', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.eg.android.AlipayGphone', title: '',
+      text: '支付成功 ¥18.00 付款方式 余额宝 收款方 盒马', postedAt: '2026-12-26T13:40:00',
+    });
+    const again = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.eg.android.AlipayGphone', title: '',
+      text: '支付成功 ¥18.00 付款方式 余额宝 收款方 盒马', postedAt: '2026-12-26T13:40:05',
+    });
+    expect(again).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ source: 'alipay', channel: 'accessibility', type: 'expense', amount: 1800, merchant: '盒马' });
   });
 
   it('个人转账默认支出进待确认并提示「转账与往来」；本人账户关键词记为 transfer', async () => {

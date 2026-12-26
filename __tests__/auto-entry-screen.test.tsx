@@ -21,10 +21,26 @@ jest.mock('expo-router', () => {
 jest.mock('../src/lib/auto-entry', () => ({
   readAutoEntryStatus: jest.fn(),
   openNotificationListenerSettings: jest.fn(),
+  readAccessibilityEnabled: jest.fn(),
+  readAccessibilityConnected: jest.fn(),
+  openAccessibilitySettings: jest.fn(),
+  openWechatApp: jest.fn(),
+  readKeepAliveRunning: jest.fn(),
+  readIgnoringBatteryOptimizations: jest.fn(),
+  openBatteryOptimizationSettings: jest.fn(),
+  openAutoStartSettings: jest.fn(),
 }));
 
 const mockReadStatus = autoEntryLib.readAutoEntryStatus as jest.Mock;
 const mockOpen = autoEntryLib.openNotificationListenerSettings as jest.Mock;
+const mockReadAccessibility = autoEntryLib.readAccessibilityEnabled as jest.Mock;
+const mockReadAccessibilityConnected = autoEntryLib.readAccessibilityConnected as jest.Mock;
+const mockOpenAccessibility = autoEntryLib.openAccessibilitySettings as jest.Mock;
+const mockOpenWechat = autoEntryLib.openWechatApp as jest.Mock;
+const mockReadKeepAlive = autoEntryLib.readKeepAliveRunning as jest.Mock;
+const mockReadBatteryIgnored = autoEntryLib.readIgnoringBatteryOptimizations as jest.Mock;
+const mockOpenBattery = autoEntryLib.openBatteryOptimizationSettings as jest.Mock;
+const mockOpenAutoStart = autoEntryLib.openAutoStartSettings as jest.Mock;
 
 describe('自动记账页', () => {
   beforeEach(() => {
@@ -32,6 +48,70 @@ describe('自动记账页', () => {
     useLedgerStore.setState({ revision: 0 });
     mockReadStatus.mockReset().mockReturnValue({ loaded: true, supported: true, enabled: true });
     mockOpen.mockReset().mockReturnValue(true);
+    mockReadAccessibility.mockReset().mockReturnValue(true);
+    mockReadAccessibilityConnected.mockReset().mockReturnValue(true);
+    mockOpenAccessibility.mockReset().mockReturnValue(true);
+    mockOpenWechat.mockReset().mockReturnValue(true);
+    mockReadKeepAlive.mockReset().mockReturnValue(true);
+    mockReadBatteryIgnored.mockReset().mockReturnValue(true);
+    mockOpenBattery.mockReset().mockReturnValue(true);
+    mockOpenAutoStart.mockReset().mockReturnValue(true);
+  });
+
+  it('展示微信通知显示详情提示与打开微信入口；检测到隐藏通知时提示已关闭', async () => {
+    const { db } = await createTestDb();
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.getByText('微信通知显示详情')).toBeTruthy();
+    expect(screen.getByText('请保持开启')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('打开微信设置'));
+    expect(mockOpenWechat).toHaveBeenCalledTimes(1);
+
+    setSetting(db, 'wechat_notice_hidden_detected', '1');
+    useLedgerStore.setState({ revision: 1 });
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.getByText('检测到已关闭')).toBeTruthy();
+  });
+
+  it('不再展示银行短信卡片，保活与电池优化状态展示并可跳转设置', async () => {
+    const { db } = await createTestDb();
+    mockReadBatteryIgnored.mockReturnValue(false);
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.queryByText('银行短信')).toBeNull();
+    expect(screen.queryByLabelText('短信捕获开关')).toBeNull();
+    expect(screen.getByText('未忽略电池优化')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('去设置电池优化'));
+    expect(mockOpenBattery).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByLabelText('去设置自启动'));
+    expect(mockOpenAutoStart).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByLabelText('权限引导'));
+    expect(mockNavigate).toHaveBeenCalledWith('/auto-entry-guide');
+  });
+
+  it('无障碍已授权但未连接时显示已断开', async () => {
+    const { db } = await createTestDb();
+    mockReadAccessibilityConnected.mockReturnValue(false);
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.getByText('无障碍已断开')).toBeTruthy();
+    expect(screen.getByLabelText('去开启无障碍')).toBeTruthy();
+  });
+
+  it('无障碍未开启时显示去开启入口并可跳转系统无障碍设置', async () => {
+    const { db } = await createTestDb();
+    mockReadAccessibility.mockReturnValue(false);
+    const openSpy = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined as never);
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.getByText('无障碍未开启')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('去开启无障碍'));
+    expect(mockOpenAccessibility).toHaveBeenCalledTimes(1);
+    expect(openSpy).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+  });
+
+  it('无障碍已开启时显示「无障碍已开启」且不显示去开启按钮', async () => {
+    const { db } = await createTestDb();
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.getByText('无障碍已开启')).toBeTruthy();
+    expect(screen.queryByLabelText('去开启无障碍')).toBeNull();
   });
 
   it('已开启时显示「已开启」，展示待确认数量并可跳转待确认与规则管理', async () => {

@@ -1,5 +1,4 @@
 import type { AutoEntryChannel, AutoEntrySource } from '../../db/types';
-import { isBankSmsSender } from './parsers/sms';
 
 export const WECHAT_PACKAGE = 'com.tencent.mm';
 export const ALIPAY_PACKAGE = 'com.eg.android.AlipayGphone';
@@ -48,11 +47,9 @@ export function resolveSourceFromPackage(packageName: string | null | undefined)
 export interface SourceResolveEvent {
   channel: AutoEntryChannel;
   packageName: string | null;
-  sender?: string | null;
   text: string;
 }
 
 export function resolveSource(event: SourceResolveEvent): AutoEntrySource | null {
-  if (event.channel === 'sms') return isBankSmsSender(event.sender ?? '', event.text) ? 'sms' : null;
   return resolveSourceFromPackage(event.packageName);
 }
