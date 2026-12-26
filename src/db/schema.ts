@@ -80,7 +80,7 @@ export const pendingEntries = sqliteTable(
   'pending_entries',
   {
     id: text('id').primaryKey(),
-    source: text('source', { enum: ['wechat', 'alipay', 'bank', 'sms'] }).notNull(),
+    source: text('source', { enum: ['wechat', 'alipay', 'bank', 'sms', 'app'] }).notNull(),
     channel: text('channel', { enum: ['notification', 'accessibility', 'sms'] }).notNull(),
     type: text('type', { enum: ['expense', 'income', 'transfer'] }).notNull(),
     amount: integer('amount').notNull(),
@@ -102,7 +102,7 @@ export const autoImportRules = sqliteTable(
   'auto_import_rules',
   {
     id: text('id').primaryKey(),
-    source: text('source', { enum: ['wechat', 'alipay', 'bank', 'sms', 'any'] }).notNull(),
+    source: text('source', { enum: ['wechat', 'alipay', 'bank', 'sms', 'app', 'any'] }).notNull(),
     matchType: text('match_type', { enum: ['merchant', 'keyword'] }).notNull(),
     matchValue: text('match_value').notNull(),
     categoryId: text('category_id'),

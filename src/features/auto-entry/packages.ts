@@ -22,11 +22,26 @@ export const BANK_PACKAGES: Record<string, string> = {
   'com.cgbchina.xpt': '广发银行',
 };
 
+/** 常用消费类 App：只转发通知，解析以退款/支付类通知为主，营销与物流通知由解析器过滤。与 Kotlin 侧 AutoEntryPackages.APP_PACKAGES 保持一致。 */
+export const APP_PACKAGES: Record<string, string> = {
+  'com.sankuai.meituan': '美团',
+  'com.dianping.v1': '大众点评',
+  'com.taobao.eleme': '饿了么',
+  'me.ele': '饿了么',
+  'com.taobao.taobao': '淘宝',
+  'com.tmall.wireless': '天猫',
+  'com.jingdong.app.mall': '京东',
+  'com.xunmeng.pinduoduo': '拼多多',
+  'com.achievo.vipshop': '唯品会',
+  'com.ss.android.ugc.aweme': '抖音',
+};
+
 export function resolveSourceFromPackage(packageName: string | null | undefined): AutoEntrySource | null {
   if (!packageName) return null;
   if (packageName === WECHAT_PACKAGE) return 'wechat';
   if (packageName === ALIPAY_PACKAGE) return 'alipay';
   if (packageName in BANK_PACKAGES) return 'bank';
+  if (packageName in APP_PACKAGES) return 'app';
   return null;
 }
 

@@ -4,7 +4,7 @@ import type { AppDb, PendingEntry, PendingEntryInput, PendingEntryStatus } from 
 import { newId } from '../../lib/id';
 import { toLocalIso } from '../../lib/date';
 
-const SOURCES: readonly string[] = ['wechat', 'alipay', 'bank', 'sms'];
+const SOURCES: readonly string[] = ['wechat', 'alipay', 'bank', 'sms', 'app'];
 const CHANNELS: readonly string[] = ['notification', 'accessibility', 'sms'];
 const TYPES: readonly string[] = ['expense', 'income', 'transfer'];
 const STATUSES: readonly string[] = ['pending', 'confirmed', 'ignored'];

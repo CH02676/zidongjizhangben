@@ -8,7 +8,7 @@ import { monthRange, toLocalIso } from '../../lib/date';
 const toAccounts = alias(accounts, 'to_accounts');
 
 const TRANSACTION_TYPES: readonly string[] = ['expense', 'income', 'transfer'];
-const TRANSACTION_SOURCES: readonly string[] = ['manual', 'wechat', 'alipay', 'bank', 'sms', 'csv'];
+const TRANSACTION_SOURCES: readonly string[] = ['manual', 'wechat', 'alipay', 'bank', 'sms', 'app', 'csv'];
 const TRANSACTION_STATUSES: readonly string[] = ['normal', 'pending_receipt', 'refunded'];
 const OCCURRED_AT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
 

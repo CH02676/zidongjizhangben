@@ -6,7 +6,7 @@ import type { AppDb, AutoImportRule, AutoImportRuleInput } from '../types';
 import { newId } from '../../lib/id';
 import { toLocalIso } from '../../lib/date';
 
-const RULE_SOURCES: readonly string[] = ['wechat', 'alipay', 'bank', 'sms', 'any'];
+const RULE_SOURCES: readonly string[] = ['wechat', 'alipay', 'bank', 'sms', 'app', 'any'];
 const MATCH_TYPES: readonly string[] = ['merchant', 'keyword'];
 
 function assertRuleInput(db: AppDb, input: AutoImportRuleInput): string {

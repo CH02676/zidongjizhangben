@@ -1,5 +1,5 @@
 import { parseAutoEntryEvent } from '../src/features/auto-entry/parsers/index';
-import { BANK_PACKAGES, resolveSource, resolveSourceFromPackage } from '../src/features/auto-entry/packages';
+import { APP_PACKAGES, BANK_PACKAGES, resolveSource, resolveSourceFromPackage } from '../src/features/auto-entry/packages';
 
 describe('渠道过滤', () => {
   it('包名映射到来源，未知包名返回 null', () => {
@@ -10,6 +10,15 @@ describe('渠道过滤', () => {
     expect(resolveSourceFromPackage('com.example.chat')).toBeNull();
     expect(resolveSourceFromPackage(null)).toBeNull();
     expect(BANK_PACKAGES['cmb.pb']).toBe('招商银行');
+  });
+
+  it('常用消费类 App 包名映射为 app 来源', () => {
+    expect(resolveSourceFromPackage('com.sankuai.meituan')).toBe('app');
+    expect(resolveSourceFromPackage('com.taobao.taobao')).toBe('app');
+    expect(resolveSourceFromPackage('com.jingdong.app.mall')).toBe('app');
+    expect(resolveSourceFromPackage('com.xunmeng.pinduoduo')).toBe('app');
+    expect(APP_PACKAGES['com.sankuai.meituan']).toBe('美团');
+    expect(APP_PACKAGES['com.jingdong.app.mall']).toBe('京东');
   });
 
   it('短信渠道只接受银行发件人；通知/无障碍按包名过滤', () => {
@@ -26,5 +35,11 @@ describe('渠道过滤', () => {
     expect(parseAutoEntryEvent({ channel: 'notification', packageName: 'cmb.pb', title: '招商银行', text: '您尾号1234的储蓄卡支出人民币9.00元', postedAt: '2026-12-25T12:00:00' }, 'bank')).toMatchObject({ type: 'expense', amount: 900 });
     expect(parseAutoEntryEvent({ channel: 'sms', packageName: null, sender: '95588', title: '', text: '【工商银行】您尾号1234账户支出人民币5.00元', postedAt: '2026-12-25T12:00:00' }, 'sms')).toMatchObject({ type: 'expense', amount: 500 });
     expect(parseAutoEntryEvent({ channel: 'notification', packageName: 'cmb.pb', title: '招商银行', text: '您尾号1234的储蓄卡支出人民币9.00元', postedAt: '2026-12-25T12:00:00' }, 'sms')).toBeNull();
+  });
+
+  it('parseAutoEntryEvent 的 app 来源解析消费类 App 通知', () => {
+    expect(parseAutoEntryEvent({ channel: 'notification', packageName: 'com.sankuai.meituan', title: '退款通知', text: '您有一笔60.10元的退款，点击查看详情！', postedAt: '2026-12-25T12:00:00' }, 'app')).toEqual({
+      type: 'refund', amount: 6010, merchant: '美团', externalId: null, categoryHint: '退款',
+    });
   });
 });

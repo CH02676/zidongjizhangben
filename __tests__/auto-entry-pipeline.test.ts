@@ -185,6 +185,38 @@ describe('自动记账流水线', () => {
     expect(listPendingEntries(db, 'pending')[0]).toMatchObject({ type: 'income', categoryHint: '退款' });
   });
 
+  it('消费类 App 退款通知可冲正微信支出并生成反向收入', async () => {
+    const { db, wechat, other, refundCat } = await setup();
+    const original = createTransaction(db, {
+      type: 'expense', amount: 6010, categoryId: other.id, accountId: wechat.id, toAccountId: null,
+      occurredAt: '2026-12-26T11:50:00', source: 'wechat', merchant: null,
+    });
+    const outcome = processAutoEntryEvent(db, {
+      channel: 'notification', packageName: 'com.sankuai.meituan', title: '退款通知',
+      text: '您有一笔60.10元的退款，点击查看详情！', postedAt: '2026-12-26T11:55:00',
+    });
+    expect(outcome).toMatchObject({ kind: 'refunded', originalId: original.id, amount: 6010 });
+    expect(getTransaction(db, original.id)?.status).toBe('refunded');
+    const reversal = getTransaction(db, outcome.kind === 'refunded' ? outcome.transactionId : '');
+    expect(reversal).toMatchObject({
+      type: 'income', amount: 6010, categoryId: refundCat.id, accountId: wechat.id,
+      source: 'app', merchant: '美团', relatedId: original.id,
+    });
+    expect(listPendingEntries(db, 'pending')).toHaveLength(0);
+  });
+
+  it('消费类 App 退款找不到原流水时按收入进入待确认', async () => {
+    const { db } = await setup();
+    const outcome = processAutoEntryEvent(db, {
+      channel: 'notification', packageName: 'com.sankuai.meituan', title: '退款通知',
+      text: '您有一笔60.10元的退款，点击查看详情！', postedAt: '2026-12-26T11:55:00',
+    });
+    expect(outcome).toMatchObject({ kind: 'pending', type: 'income', amount: 6010 });
+    expect(listPendingEntries(db, 'pending')[0]).toMatchObject({
+      source: 'app', type: 'income', merchant: '美团', categoryHint: '退款',
+    });
+  });
+
   it('个人转账默认支出进待确认并提示「转账与往来」；本人账户关键词记为 transfer', async () => {
     const { db } = await setup();
     processAutoEntryEvent(db, wechatEvent({ text: '你已转账给张三¥100.00', postedAt: '2026-12-25T12:00:00' }));

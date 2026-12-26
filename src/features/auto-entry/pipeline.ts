@@ -46,14 +46,15 @@ function enrichFromCandidate(db: AppDb, pending: PendingEntry, candidate: Parsed
   });
 }
 
-/** 回溯 7 天找同来源组、同金额、状态正常的支出流水；商户匹配优先，其次时间最近。 */
+/** 回溯 7 天找同来源组、同金额、状态正常的支出流水；App 退款可跨来源组匹配（原支付可能走微信/支付宝/银行卡）。商户匹配优先，其次时间最近。 */
 function findRefundOriginal(db: AppDb, candidate: ParsedCandidate, source: AutoEntrySource, occurredAt: string) {
   const group = sourceGroup(source);
   if (!group) return null;
   const startIso = shiftSeconds(occurredAt, -REFUND_LOOKBACK_SECONDS);
   const endIso = shiftSeconds(occurredAt, 1);
   const rows = listTransactionsByRange(db, startIso, endIso).filter(
-    (t) => t.type === 'expense' && t.status === 'normal' && sourceGroup(t.source) === group && t.amount === candidate.amount,
+    (t) => t.type === 'expense' && t.status === 'normal' && t.amount === candidate.amount
+      && (source === 'app' || sourceGroup(t.source) === group),
   );
   if (rows.length === 0) return null;
   if (candidate.merchant) {

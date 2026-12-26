@@ -110,7 +110,7 @@ export interface BudgetInput {
   amount: number;
 }
 
-export type AutoEntrySource = 'wechat' | 'alipay' | 'bank' | 'sms';
+export type AutoEntrySource = 'wechat' | 'alipay' | 'bank' | 'sms' | 'app';
 export type AutoEntryChannel = 'notification' | 'accessibility' | 'sms';
 export type PendingEntryType = 'expense' | 'income' | 'transfer';
 export type PendingEntryStatus = 'pending' | 'confirmed' | 'ignored';

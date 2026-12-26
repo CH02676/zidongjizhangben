@@ -22,7 +22,20 @@ object AutoEntryPackages {
     "com.cgbchina.xpt"
   )
 
-  val ALLOWED: Set<String> = BANK_PACKAGES + setOf(WECHAT, ALIPAY)
+  val APP_PACKAGES: Set<String> = setOf(
+    "com.sankuai.meituan",
+    "com.dianping.v1",
+    "com.taobao.eleme",
+    "me.ele",
+    "com.taobao.taobao",
+    "com.tmall.wireless",
+    "com.jingdong.app.mall",
+    "com.xunmeng.pinduoduo",
+    "com.achievo.vipshop",
+    "com.ss.android.ugc.aweme"
+  )
+
+  val ALLOWED: Set<String> = BANK_PACKAGES + APP_PACKAGES + setOf(WECHAT, ALIPAY)
 
   fun isAllowed(packageName: String?): Boolean = packageName != null && packageName in ALLOWED
 }

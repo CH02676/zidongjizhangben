@@ -7,6 +7,7 @@ const SOURCE_ACCOUNT_TYPE: Record<AutoEntrySource, AccountType> = {
   alipay: 'alipay',
   bank: 'debit',
   sms: 'debit',
+  app: 'debit',
 };
 
 export function resolveDefaultAccountId(db: AppDb, source: AutoEntrySource): string | null {

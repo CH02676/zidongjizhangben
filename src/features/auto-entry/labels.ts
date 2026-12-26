@@ -3,6 +3,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   alipay: '支付宝',
   bank: '银行',
   sms: '短信',
+  app: '应用',
   any: '任意',
 };
 
