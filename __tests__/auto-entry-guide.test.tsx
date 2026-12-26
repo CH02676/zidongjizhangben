@@ -98,4 +98,13 @@ describe('权限引导页', () => {
     await fireEvent.press(screen.getByLabelText('完成引导'));
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
+
+  it('通知监听已开启但未连接时提示并可直接进入系统设置重新开关', async () => {
+    const { db } = await createTestDb();
+    mockReadStatus.mockReturnValue({ loaded: true, supported: true, enabled: true, connected: false });
+    await render(<DbProvider db={db}><AutoEntryGuideScreen /></DbProvider>);
+    expect(screen.getByText(/检测到通知监听未连接/)).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('引导去重新开关通知使用权'));
+    expect(mockOpenNotification).toHaveBeenCalled();
+  });
 });

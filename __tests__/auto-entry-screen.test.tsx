@@ -123,8 +123,11 @@ describe('自动记账页', () => {
     await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
     expect(screen.getByText('已开启 · 未连接')).toBeTruthy();
     expect(mockRebind).toHaveBeenCalled();
+    expect(screen.getByLabelText('去系统设置重新开关通知使用权')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('重新连接通知监听'));
     expect(mockRebind.mock.calls.length).toBeGreaterThanOrEqual(1);
+    await fireEvent.press(screen.getByLabelText('去系统设置重新开关通知使用权'));
+    expect(mockOpen).toHaveBeenCalled();
   });
 
   it('已开启时显示「已开启」，展示待确认数量并可跳转待确认与规则管理', async () => {

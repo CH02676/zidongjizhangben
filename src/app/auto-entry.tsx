@@ -176,6 +176,10 @@ export default function AutoEntryScreen() {
               <Text style={styles.primaryText}>重新连接通知监听</Text>
             </Pressable>
             {reconnectMessage ? <Text style={styles.hint}>{reconnectMessage}</Text> : null}
+            <Text style={styles.hint}>部分小米/红米机型在后台清理或覆盖安装后需要重新开关通知使用权：请到系统设置里把记账本的通知使用权关闭再打开。</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="去系统设置重新开关通知使用权" style={styles.secondaryBtn} onPress={onOpenSettings}>
+              <Text style={styles.secondaryText}>去系统设置重新开关通知使用权</Text>
+            </Pressable>
           </>
         ) : null}
         <View style={styles.row}>

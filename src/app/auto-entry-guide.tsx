@@ -102,7 +102,12 @@ export default function AutoEntryGuideScreen() {
         <Text style={styles.desc}>记账本通过系统通知使用权识别微信、支付宝、银行 App 与常用消费类 App 的付款通知。</Text>
         <Text style={styles.privacy}>隐私承诺：只在本机内存解析，不保存通知原文，不联网。</Text>
         {status.connected === false ? (
-          <Text style={styles.privacy}>检测到通知监听未连接：应用回到前台时会自动尝试重新连接；若仍显示未连接，请到系统设置里关闭再重新开启「通知使用权」。</Text>
+          <>
+            <Text style={styles.privacy}>检测到通知监听未连接：应用回到前台时会自动尝试重新连接；若仍显示未连接，请到系统设置里关闭再重新开启「通知使用权」。</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="引导去重新开关通知使用权" style={styles.primaryBtn} onPress={openNotification}>
+              <Text style={styles.primaryText}>去系统设置重新开关通知使用权</Text>
+            </Pressable>
+          </>
         ) : null}
         {!status.enabled ? (
           <Pressable accessibilityRole="button" accessibilityLabel="引导去开启通知" style={styles.primaryBtn} onPress={openNotification}>
