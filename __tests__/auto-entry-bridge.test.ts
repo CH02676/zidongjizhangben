@@ -6,6 +6,7 @@ type MockState = {
   accessibility?: () => boolean;
   accessibilityConnected?: () => boolean;
   openAccessibility?: () => boolean;
+  openWechat?: () => boolean;
   keepAlive?: () => boolean;
   keepAliveRunning?: () => boolean;
   batteryIgnored?: () => boolean;
@@ -25,6 +26,7 @@ jest.mock('../modules/auto-entry', () => {
     isAccessibilityEnabled: () => (mockState.accessibility ?? (() => true))(),
     isAccessibilityConnected: () => (mockState.accessibilityConnected ?? (() => true))(),
     openAccessibilitySettings: () => (mockState.openAccessibility ?? (() => true))(),
+    openWechat: () => (mockState.openWechat ?? (() => true))(),
     startKeepAlive: () => (mockState.keepAlive ?? (() => true))(),
     isKeepAliveRunning: () => (mockState.keepAliveRunning ?? (() => true))(),
     isIgnoringBatteryOptimizations: () => (mockState.batteryIgnored ?? (() => true))(),
@@ -37,7 +39,7 @@ jest.mock('../modules/auto-entry', () => {
 
 import {
   drainAutoEntryEvents, openAccessibilitySettings, openAutoStartSettings,
-  openBatteryOptimizationSettings, openNotificationListenerSettings,
+  openBatteryOptimizationSettings, openNotificationListenerSettings, openWechatApp,
   readAccessibilityConnected, readAccessibilityEnabled, readAutoEntryStatus,
   readIgnoringBatteryOptimizations, readKeepAliveRunning,
   startKeepAlive, subscribeAutoEntryEvents, type NativeAutoEntryEvent,
@@ -57,6 +59,7 @@ describe('auto-entry 原生桥', () => {
     delete mockState.accessibility;
     delete mockState.accessibilityConnected;
     delete mockState.openAccessibility;
+    delete mockState.openWechat;
     delete mockState.keepAlive;
     delete mockState.keepAliveRunning;
     delete mockState.batteryIgnored;
@@ -93,6 +96,14 @@ describe('auto-entry 原生桥', () => {
     expect(readAccessibilityEnabled()).toBe(false);
     expect(readAccessibilityConnected()).toBe(false);
     expect(openAccessibilitySettings()).toBe(false);
+  });
+
+  it('openWechatApp 透传并安全降级', () => {
+    expect(openWechatApp()).toBe(true);
+    mockState.openWechat = () => false;
+    expect(openWechatApp()).toBe(false);
+    mockState.openWechat = () => { throw new Error('boom'); };
+    expect(openWechatApp()).toBe(false);
   });
 
   it('drainAutoEntryEvents 返回事件数组，异常、非数组或缺失返回空数组', () => {

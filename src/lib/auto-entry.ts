@@ -17,6 +17,7 @@ interface AutoEntryNativeModule {
   isAccessibilityEnabled?: () => boolean;
   isAccessibilityConnected?: () => boolean;
   openAccessibilitySettings?: () => boolean;
+  openWechat?: () => boolean;
   startKeepAlive?: () => boolean;
   isKeepAliveRunning?: () => boolean;
   isIgnoringBatteryOptimizations?: () => boolean;
@@ -104,6 +105,17 @@ export function openAccessibilitySettings(): boolean {
   if (!mod?.openAccessibilitySettings) return false;
   try {
     return Boolean(mod.openAccessibilitySettings());
+  } catch {
+    return false;
+  }
+}
+
+/** 打开微信主界面（用于引导用户开启「通知显示消息详情」）；原生不可用时返回 false。 */
+export function openWechatApp(): boolean {
+  const mod = loadNativeModule();
+  if (!mod?.openWechat) return false;
+  try {
+    return Boolean(mod.openWechat());
   } catch {
     return false;
   }

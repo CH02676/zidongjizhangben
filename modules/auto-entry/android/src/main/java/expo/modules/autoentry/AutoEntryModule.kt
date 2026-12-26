@@ -99,6 +99,26 @@ class AutoEntryModule : Module() {
       }
     }
 
+    Function("openWechat") {
+      val context = this@AutoEntryModule.appContext.reactContext
+      if (context == null) {
+        false
+      } else {
+        try {
+          val intent = context.packageManager.getLaunchIntentForPackage(AutoEntryPackages.WECHAT)
+          if (intent == null) {
+            false
+          } else {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+          }
+        } catch (_: Throwable) {
+          false
+        }
+      }
+    }
+
     Function("isAccessibilityConnected") {
       AutoEntryAccessibilityService.connected
     }

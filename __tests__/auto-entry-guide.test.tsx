@@ -22,6 +22,7 @@ jest.mock('../src/lib/auto-entry', () => ({
   readAccessibilityEnabled: jest.fn(),
   readAccessibilityConnected: jest.fn(),
   openAccessibilitySettings: jest.fn(),
+  openWechatApp: jest.fn(),
   readKeepAliveRunning: jest.fn(),
   readIgnoringBatteryOptimizations: jest.fn(),
   openBatteryOptimizationSettings: jest.fn(),
@@ -33,6 +34,7 @@ const mockOpenNotification = autoEntryLib.openNotificationListenerSettings as je
 const mockReadAccessibility = autoEntryLib.readAccessibilityEnabled as jest.Mock;
 const mockReadAccessibilityConnected = autoEntryLib.readAccessibilityConnected as jest.Mock;
 const mockOpenAccessibility = autoEntryLib.openAccessibilitySettings as jest.Mock;
+const mockOpenWechat = autoEntryLib.openWechatApp as jest.Mock;
 const mockReadKeepAlive = autoEntryLib.readKeepAliveRunning as jest.Mock;
 const mockReadBatteryIgnored = autoEntryLib.readIgnoringBatteryOptimizations as jest.Mock;
 const mockOpenBattery = autoEntryLib.openBatteryOptimizationSettings as jest.Mock;
@@ -47,6 +49,7 @@ describe('权限引导页', () => {
     mockReadAccessibility.mockReset().mockReturnValue(true);
     mockReadAccessibilityConnected.mockReset().mockReturnValue(true);
     mockOpenAccessibility.mockReset().mockReturnValue(true);
+    mockOpenWechat.mockReset().mockReturnValue(true);
     mockReadKeepAlive.mockReset().mockReturnValue(true);
     mockReadBatteryIgnored.mockReset().mockReturnValue(true);
     mockOpenBattery.mockReset().mockReturnValue(true);
@@ -62,8 +65,12 @@ describe('权限引导页', () => {
     await render(<DbProvider db={db}><AutoEntryGuideScreen /></DbProvider>);
     expect(screen.getAllByText('已开启').length).toBeGreaterThanOrEqual(3);
     expect(screen.queryByText('银行短信')).toBeNull();
+    expect(screen.getByText('微信通知显示详情')).toBeTruthy();
+    expect(screen.getByText('请保持开启')).toBeTruthy();
     expect(screen.getByText('待确认 1 条')).toBeTruthy();
     expect(screen.queryByLabelText('引导去开启通知')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('引导打开微信'));
+    expect(mockOpenWechat).toHaveBeenCalledTimes(1);
   });
 
   it('未开启各项时显示按钮并可跳转系统设置', async () => {

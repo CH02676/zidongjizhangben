@@ -2,6 +2,7 @@ import { createAccount } from '../src/db/repositories/accounts';
 import { createCategory, setCategoryArchived } from '../src/db/repositories/categories';
 import { getAutoImportRule, listAutoImportRules, upsertAutoImportRule } from '../src/db/repositories/autoImportRules';
 import { listPendingEntries } from '../src/db/repositories/pendingEntries';
+import { getSetting } from '../src/db/repositories/settings';
 import { createTransaction, getTransaction, listTransactionsByRange } from '../src/db/repositories/transactions';
 import { confirmPendingEntry } from '../src/features/auto-entry/actions';
 import { processAutoEntryEvent } from '../src/features/auto-entry/pipeline';
@@ -231,6 +232,14 @@ describe('自动记账流水线', () => {
     expect(listPendingEntries(db, 'pending')[0]).toMatchObject({
       source: 'app', type: 'income', merchant: '美团', categoryHint: '退款',
     });
+  });
+
+  it('检测到微信隐藏通知时记录提示标记，恢复可见支付通知后清除', async () => {
+    const { db } = await setup();
+    expect(processAutoEntryEvent(db, wechatEvent({ title: '微信', text: '1个联系人发来1条消息' }))).toEqual({ kind: 'ignored', reason: 'unparsed' });
+    expect(getSetting(db, 'wechat_notice_hidden_detected')).toBe('1');
+    expect(processAutoEntryEvent(db, wechatEvent({ text: '已支付¥0.01' }))).toMatchObject({ kind: 'pending', amount: 1 });
+    expect(getSetting(db, 'wechat_notice_hidden_detected')).toBe('0');
   });
 
   it('隐藏通知不解析，无障碍凭证文本兜底进入待确认并学习收款方规则', async () => {

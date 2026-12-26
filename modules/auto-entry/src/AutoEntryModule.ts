@@ -20,6 +20,7 @@ declare class AutoEntryModule extends NativeModule<AutoEntryModuleEvents> {
   isAccessibilityEnabled(): boolean;
   isAccessibilityConnected(): boolean;
   openAccessibilitySettings(): boolean;
+  openWechat(): boolean;
   startKeepAlive(): boolean;
   isKeepAliveRunning(): boolean;
   isIgnoringBatteryOptimizations(): boolean;
@@ -51,6 +52,10 @@ export function isAccessibilityConnected(): boolean {
 
 export function openAccessibilitySettings(): boolean {
   return AutoEntry.openAccessibilitySettings();
+}
+
+export function openWechat(): boolean {
+  return AutoEntry.openWechat();
 }
 
 export function startKeepAlive(): boolean {

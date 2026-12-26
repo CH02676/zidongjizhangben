@@ -6,20 +6,26 @@ import { countPendingEntries } from '@/db/repositories/pendingEntries';
 import type { AppDb } from '@/db/types';
 import {
   openAccessibilitySettings, openAutoStartSettings, openBatteryOptimizationSettings,
-  openNotificationListenerSettings, readAccessibilityConnected, readAccessibilityEnabled,
+  openNotificationListenerSettings, openWechatApp, readAccessibilityConnected, readAccessibilityEnabled,
   readAutoEntryStatus, readIgnoringBatteryOptimizations, readKeepAliveRunning, type AutoEntryStatus,
 } from '@/lib/auto-entry';
+import { getSetting } from '@/db/repositories/settings';
+import { WECHAT_NOTICE_GUIDE_PATH, WECHAT_NOTICE_HIDDEN_SETTING } from '@/features/auto-entry/wechat-notice';
 import { useLedgerStore } from '@/stores/ledger';
 import { colors, radius, spacing } from '@/theme/tokens';
 
 export interface AutoEntryGuideView {
   pendingCount: number;
+  wechatNoticeHidden: boolean;
 }
 
 /** 权限引导页视图读取。revision 必须被函数体真实读取，供 React Compiler 推导缓存依赖。 */
 export function loadAutoEntryGuideView(db: AppDb, revision: number): AutoEntryGuideView {
-  if (revision < 0) return { pendingCount: 0 };
-  return { pendingCount: countPendingEntries(db) };
+  if (revision < 0) return { pendingCount: 0, wechatNoticeHidden: false };
+  return {
+    pendingCount: countPendingEntries(db),
+    wechatNoticeHidden: getSetting(db, WECHAT_NOTICE_HIDDEN_SETTING) === '1',
+  };
 }
 
 function statusColor(ok: boolean): string {
@@ -67,6 +73,11 @@ export default function AutoEntryGuideScreen() {
     if (!opened) Promise.resolve(Linking.openSettings()).catch(() => {});
   };
 
+  const openWechat = () => {
+    const opened = openWechatApp();
+    if (!opened) Promise.resolve(Linking.openURL('weixin://')).catch(() => {});
+  };
+
   const openBattery = () => {
     const opened = openBatteryOptimizationSettings();
     if (!opened) Promise.resolve(Linking.openSettings()).catch(() => {});
@@ -100,6 +111,23 @@ export default function AutoEntryGuideScreen() {
       <View style={styles.card}>
         <View style={styles.titleRow}>
           <Text style={styles.stepNo}>2</Text>
+          <Text style={styles.cardTitle}>微信通知显示详情</Text>
+          <Text style={[styles.badge, { color: statusColor(!view.wechatNoticeHidden) }]}>
+            {view.wechatNoticeHidden ? '检测到已关闭' : '请保持开启'}
+          </Text>
+        </View>
+        <Text style={styles.desc}>
+          {`微信关闭「通知显示消息详情」时，付款通知只显示“1个联系人发来1条消息”，无法识别金额，自动记账会失效。此开关在微信内部，请打开微信：${WECHAT_NOTICE_GUIDE_PATH}，开启「通知显示消息详情」。`}
+        </Text>
+        <Text style={styles.privacy}>隐私承诺：只在本机内存解析通知文本，不读取微信内部数据、不保存通知原文。</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="引导打开微信" style={styles.secondaryBtn} onPress={openWechat}>
+          <Text style={styles.secondaryText}>打开微信</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.titleRow}>
+          <Text style={styles.stepNo}>3</Text>
           <Text style={styles.cardTitle}>无障碍服务</Text>
           <Text style={[styles.badge, { color: statusColor(accessibilityOk) }]}>{accessibilityOk ? '已开启' : '未开启'}</Text>
         </View>
@@ -114,7 +142,7 @@ export default function AutoEntryGuideScreen() {
 
       <View style={styles.card}>
         <View style={styles.titleRow}>
-          <Text style={styles.stepNo}>3</Text>
+          <Text style={styles.stepNo}>4</Text>
           <Text style={styles.cardTitle}>后台保活</Text>
           <Text style={[styles.badge, { color: statusColor(keepAliveOk) }]}>{keepAliveOk ? '已开启' : '待设置'}</Text>
         </View>
@@ -139,7 +167,7 @@ export default function AutoEntryGuideScreen() {
 
       <View style={styles.card}>
         <View style={styles.titleRow}>
-          <Text style={styles.stepNo}>4</Text>
+          <Text style={styles.stepNo}>5</Text>
           <Text style={styles.cardTitle}>测试验证</Text>
           <Text style={[styles.badge, { color: statusColor(view.pendingCount > 0) }]}>{`待确认 ${view.pendingCount} 条`}</Text>
         </View>

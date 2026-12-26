@@ -7,9 +7,10 @@ import { getSetting, setSetting } from '@/db/repositories/settings';
 import type { AppDb } from '@/db/types';
 import {
   openAccessibilitySettings, openAutoStartSettings, openBatteryOptimizationSettings,
-  openNotificationListenerSettings, readAccessibilityEnabled, readAccessibilityConnected,
+  openNotificationListenerSettings, openWechatApp, readAccessibilityEnabled, readAccessibilityConnected,
   readAutoEntryStatus, readIgnoringBatteryOptimizations, readKeepAliveRunning, type AutoEntryStatus,
 } from '@/lib/auto-entry';
+import { WECHAT_NOTICE_GUIDE_PATH, WECHAT_NOTICE_HIDDEN_SETTING } from '@/features/auto-entry/wechat-notice';
 import { errorMessage } from '@/lib/errors';
 import { useTapGuard } from '@/lib/useTapGuard';
 import { useLedgerStore } from '@/stores/ledger';
@@ -18,15 +19,17 @@ import { colors, radius, spacing } from '@/theme/tokens';
 export interface AutoEntryView {
   enabled: boolean;
   accessibilityChannel: boolean;
+  wechatNoticeHidden: boolean;
   pendingCount: number;
 }
 
 /** 自动记账视图读取。revision 必须被函数体真实读取，供 React Compiler 推导缓存依赖。 */
 export function loadAutoEntryView(db: AppDb, revision: number): AutoEntryView {
-  if (revision < 0) return { enabled: true, accessibilityChannel: true, pendingCount: 0 };
+  if (revision < 0) return { enabled: true, accessibilityChannel: true, wechatNoticeHidden: false, pendingCount: 0 };
   return {
     enabled: getSetting(db, 'auto_entry_channel_notification') !== '0',
     accessibilityChannel: getSetting(db, 'auto_entry_channel_accessibility') !== '0',
+    wechatNoticeHidden: getSetting(db, WECHAT_NOTICE_HIDDEN_SETTING) === '1',
     pendingCount: countPendingEntries(db),
   };
 }
@@ -95,6 +98,13 @@ export default function AutoEntryScreen() {
     }
   };
 
+  const onOpenWechat = () => {
+    const opened = openWechatApp();
+    if (!opened) {
+      Promise.resolve(Linking.openURL('weixin://')).catch(() => {});
+    }
+  };
+
   const onOpenBattery = () => {
     const opened = openBatteryOptimizationSettings();
     if (!opened) {
@@ -131,6 +141,22 @@ export default function AutoEntryScreen() {
         </View>
         {settingError ? <Text style={styles.error}>{settingError}</Text> : null}
         <Text style={styles.hint}>开启后自动识别微信支付、支付宝、银行 App 与常用消费类 App 的付款通知；解析与去重只在本机完成，不保存通知原文。</Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>微信通知显示详情</Text>
+        <View style={styles.row}>
+          <Text style={styles.label}>消息详情</Text>
+          <Text style={[styles.value, view.wechatNoticeHidden ? styles.valueOff : styles.value]}>
+            {view.wechatNoticeHidden ? '检测到已关闭' : '请保持开启'}
+          </Text>
+        </View>
+        <Text style={styles.hint}>
+          {`微信关闭「通知显示消息详情」时，付款通知只显示“1个联系人发来1条消息”，无法识别金额，自动记账会失效（当前微信版本不提供无障碍界面节点）。请打开微信：${WECHAT_NOTICE_GUIDE_PATH}，开启「通知显示消息详情」。`}
+        </Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="打开微信设置" style={styles.primaryBtn} onPress={onOpenWechat}>
+          <Text style={styles.primaryText}>打开微信</Text>
+        </Pressable>
       </View>
 
       <View style={styles.card}>

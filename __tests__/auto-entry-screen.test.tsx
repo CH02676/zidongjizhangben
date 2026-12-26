@@ -24,6 +24,7 @@ jest.mock('../src/lib/auto-entry', () => ({
   readAccessibilityEnabled: jest.fn(),
   readAccessibilityConnected: jest.fn(),
   openAccessibilitySettings: jest.fn(),
+  openWechatApp: jest.fn(),
   readKeepAliveRunning: jest.fn(),
   readIgnoringBatteryOptimizations: jest.fn(),
   openBatteryOptimizationSettings: jest.fn(),
@@ -35,6 +36,7 @@ const mockOpen = autoEntryLib.openNotificationListenerSettings as jest.Mock;
 const mockReadAccessibility = autoEntryLib.readAccessibilityEnabled as jest.Mock;
 const mockReadAccessibilityConnected = autoEntryLib.readAccessibilityConnected as jest.Mock;
 const mockOpenAccessibility = autoEntryLib.openAccessibilitySettings as jest.Mock;
+const mockOpenWechat = autoEntryLib.openWechatApp as jest.Mock;
 const mockReadKeepAlive = autoEntryLib.readKeepAliveRunning as jest.Mock;
 const mockReadBatteryIgnored = autoEntryLib.readIgnoringBatteryOptimizations as jest.Mock;
 const mockOpenBattery = autoEntryLib.openBatteryOptimizationSettings as jest.Mock;
@@ -49,10 +51,25 @@ describe('自动记账页', () => {
     mockReadAccessibility.mockReset().mockReturnValue(true);
     mockReadAccessibilityConnected.mockReset().mockReturnValue(true);
     mockOpenAccessibility.mockReset().mockReturnValue(true);
+    mockOpenWechat.mockReset().mockReturnValue(true);
     mockReadKeepAlive.mockReset().mockReturnValue(true);
     mockReadBatteryIgnored.mockReset().mockReturnValue(true);
     mockOpenBattery.mockReset().mockReturnValue(true);
     mockOpenAutoStart.mockReset().mockReturnValue(true);
+  });
+
+  it('展示微信通知显示详情提示与打开微信入口；检测到隐藏通知时提示已关闭', async () => {
+    const { db } = await createTestDb();
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.getByText('微信通知显示详情')).toBeTruthy();
+    expect(screen.getByText('请保持开启')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('打开微信设置'));
+    expect(mockOpenWechat).toHaveBeenCalledTimes(1);
+
+    setSetting(db, 'wechat_notice_hidden_detected', '1');
+    useLedgerStore.setState({ revision: 1 });
+    await render(<DbProvider db={db}><AutoEntryScreen /></DbProvider>);
+    expect(screen.getByText('检测到已关闭')).toBeTruthy();
   });
 
   it('不再展示银行短信卡片，保活与电池优化状态展示并可跳转设置', async () => {
