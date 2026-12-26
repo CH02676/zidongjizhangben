@@ -59,4 +59,20 @@ describe('微信通知解析器', () => {
     expect(parseWechatEvent({ title: '微信支付', text: '已支付' })).toBeNull();
     expect(parseWechatEvent({ title: '', text: '已支付¥12.00' })).toBeNull();
   });
+
+  it('聊天列表整页文本、聊天占位符与过长单行文本不当作付款', () => {
+    expect(parseWechatEvent({
+      title: '微信支付',
+      text: '吗 Trois 11月16日 [图片] 刘泽政、陈导、曹仟禧 已支付¥7.14',
+    })).toBeNull();
+    expect(parseWechatEvent({ title: '微信支付', text: '【语音】已支付¥7.14' })).toBeNull();
+    expect(parseWechatEvent({ title: '微信支付', text: `已支付¥7.14 ${'张三 11月16日 昨天 '.repeat(40)}` })).toBeNull();
+    expect(parseWechatEvent({ title: '微信支付', text: '已支付¥7.14 按住 说话' })).toBeNull();
+  });
+
+  it('单行文本提取到的商户含空白时丢弃商户，避免拼接文本产生乱码商户', () => {
+    expect(parseWechatEvent({ title: '微信支付', text: '已支付¥12.00，向张 三付款' })).toMatchObject({
+      type: 'expense', amount: 1200, merchant: null,
+    });
+  });
 });

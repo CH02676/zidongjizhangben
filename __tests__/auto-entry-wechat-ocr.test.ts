@@ -127,5 +127,6 @@ describe('微信界面 / OCR 多行文本解析', () => {
     expect(parseWechatOcr([
       '吗 Trois 11月16日 [图片] 刘泽政、陈导、曹仟禧', '¥0.01', '支付成功', '按住 转文字',
     ])).toBeNull();
+    expect(parseWechatOcr(['吗 Trois 11月16日 [图片]', '¥7.14', '已支付'])).toBeNull();
   });
 });

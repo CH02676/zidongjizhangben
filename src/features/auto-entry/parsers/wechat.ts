@@ -3,6 +3,9 @@ import { buildCandidateFromText, normalizeText } from './common';
 import { parseWechatOcrEvent } from './wechat-ocr';
 
 const WECHAT_TITLE_RE = /微信(支付|收款|转账|退款)/;
+const MAX_SINGLE_LINE_LENGTH = 400;
+const CHAT_ARTIFACT_RE = /(?:\[|【)(?:图片|语音|视频|表情|动画表情|文件|链接|位置)(?:\]|】)/;
+const NODE_BLOCKED_RE = /(按住.{0,8}(?:说话|转文字)|待确认|全部确认|自动记账|权限引导|规则管理|加载中|正在加载)/;
 
 const MERCHANT_PATTERNS: RegExp[] = [
   /商户(?:名称)?[:：]\s*([^，,。;；\s]+)/,
@@ -22,7 +25,13 @@ export function parseWechatEvent(input: ParserInput): ParsedCandidate | null {
   const text = normalizeText(input.text);
   if (!title || !WECHAT_TITLE_RE.test(title)) return null;
   if (!text) return null;
-  // 截屏 OCR 结果按行拼接（含换行）；走微信专用的多行识别规则，单行通知/节点路径保持不变。
+  // 截屏 OCR 结果按行拼接（含换行）；走微信专用的多行识别规则。
   if (input.text.includes('\n')) return parseWechatOcrEvent(input);
-  return buildCandidateFromText({ text, merchantPatterns: MERCHANT_PATTERNS });
+  // 单行节点文本（无障碍读取的整页文本被空格拼成一行）：聊天列表/聊天页常带 [图片] 等占位符，
+  // 或整页文本很长，容易把旧消息预览里的「已支付¥xx」误当新付款；这类文本直接忽略。
+  if (text.length > MAX_SINGLE_LINE_LENGTH) return null;
+  if (CHAT_ARTIFACT_RE.test(text) || NODE_BLOCKED_RE.test(text)) return null;
+  const candidate = buildCandidateFromText({ text, merchantPatterns: MERCHANT_PATTERNS });
+  if (candidate?.merchant && /\s/.test(candidate.merchant)) return { ...candidate, merchant: null };
+  return candidate;
 }
