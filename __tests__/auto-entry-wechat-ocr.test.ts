@@ -63,6 +63,14 @@ describe('微信界面 / OCR 多行文本解析', () => {
     expect(parseWechatOcr(noStatus)).toMatchObject({ amount: 1 });
   });
 
+  it('微信红包领取结果页按收入识别并提示红包分类；未打开/开红包页不识别', () => {
+    expect(parseWechatOcr(['微信红包', '¥0.01', '已存入零钱', '恭喜发财，大吉大利'])).toMatchObject({
+      type: 'income', amount: 1, merchant: '微信红包', categoryHint: '红包',
+    });
+    expect(parseWechatOcr(['已领取', '¥1.23'])).toMatchObject({ type: 'income', amount: 123 });
+    expect(parseWechatOcr(['微信红包', '开红包', '¥0.01'])).toBeNull();
+  });
+
   it('扫码收款到账页按收入识别；待确认收款页不识别', () => {
     expect(parseWechatOcr(['收款到账', '¥0.01'])).toMatchObject({ type: 'income', amount: 1 });
     expect(parseWechatOcr(['已收款', '¥1.00'])).toMatchObject({ type: 'income', amount: 100 });

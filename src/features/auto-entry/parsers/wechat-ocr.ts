@@ -5,9 +5,9 @@ import {
   extractExternalId, normalizeText,
 } from './common';
 
-const OCR_BLOCKED_RE = /(请输入支付密码|输入密码|确认支付|确认付款|确认收款|等待.{0,4}确认收款|待你确认收款|支付失败|付款失败|转账失败|交易失败|交易关闭|待支付|等待付款|加载中|正在加载|待确认|全部确认|自动记账|权限引导|规则管理|按住.{0,8}(?:说话|转文字)|文件传输助手|(?:\[|【)(?:图片|语音|视频|表情|动画表情|文件|链接|位置)(?:\]|】))/;
-const OCR_OUTCOME_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|转账成功|已转账|已退回|已退还|退款|收款到账|成功收款|已收款|收款成功|已收钱|到账|入账|收入)/;
-const LINE_AMOUNT_EXCLUDED_RE = /(优惠|立减|抵扣|红包|积分|返现|代金券|原价)/;
+const OCR_BLOCKED_RE = /(请输入支付密码|输入密码|确认支付|确认付款|确认收款|等待.{0,4}确认收款|待你确认收款|支付失败|付款失败|转账失败|交易失败|交易关闭|待支付|等待付款|加载中|正在加载|待确认|全部确认|自动记账|权限引导|规则管理|按住.{0,8}(?:说话|转文字)|文件传输助手|开红包|(?:\[|【)(?:图片|语音|视频|表情|动画表情|文件|链接|位置)(?:\]|】))/;
+const OCR_OUTCOME_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|转账成功|已转账|已退回|已退还|退款|收款到账|成功收款|已收款|收款成功|已收钱|已存入零钱|已领取|领取成功|红包到账|到账|入账|收入)/;
+const LINE_AMOUNT_EXCLUDED_RE = /(优惠|立减|抵扣|红包抵扣|使用红包|红包优惠|积分|返现|代金券|原价)/;
 const LINE_AMOUNT_PREFERRED_RE = /(实付|支付金额|付款金额|转账金额|交易金额)/;
 const BARE_AMOUNT_LINE_RE = /^[¥￥\-−–－﹣—~≈]*\s*([0-9][0-9,]*\.[0-9]{2})\s*$/;
 
@@ -31,7 +31,7 @@ const OCR_CHROME_WORDS = [
   '发起群收款', '电子凭证', '在此商户的交易', '此商户的交易', '管理扣费服务', '更多', '摇一摇', '完成',
   '联系人', '现在', '正在加载', '加载中', '收单', '备注', '实付', '金额',
   '申请电子凭证', '联系商家', '商家电话', '公众号', '本服务', '服务由', '财付通', '支付技术',
-  '常见问题', '账单分类', '支付奖励', '查看商家订单', '投诉',
+  '常见问题', '账单分类', '支付奖励', '查看商家订单', '投诉', '已存入零钱', '已领取', '领取成功',
 ];
 const GENERIC_MERCHANTS = new Set(['微信', '微信支付', '微信收款助手', '支付宝', '云闪付', '服务通知', '自动记账']);
 
@@ -158,5 +158,8 @@ export function parseWechatOcrEvent(input: ParserInput): ParsedCandidate | null 
   if (BILL_MARKER_RE.test(text) && !occurredAt) return null;
   const candidate = buildCandidate({ direction, amount, merchant, externalId, text });
   if (!candidate) return null;
-  return occurredAt ? { ...candidate, occurredAt } : candidate;
+  // 红包领取/存入零钱结果页：归类提示「红包」，方便用户确认时直接选中红包分类。
+  const categoryHint = /红包/.test(text) && candidate.type === 'income' ? '红包' : candidate.categoryHint;
+  const result: ParsedCandidate = { ...candidate, categoryHint };
+  return occurredAt ? { ...result, occurredAt } : result;
 }

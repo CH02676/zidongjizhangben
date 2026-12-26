@@ -46,6 +46,7 @@ describe('微信通知解析器', () => {
       type: 'income', amount: 1250, merchant: null,
     });
     expect(parseWechatEvent({ title: '微信收款助手', text: '成功收款¥8.80' })).toMatchObject({ type: 'income', amount: 880 });
+    expect(parseWechatEvent({ title: '微信支付', text: '红包已存入零钱0.01元' })).toMatchObject({ type: 'income', amount: 1 });
   });
 
   it('退回/退款 → refund 并带「退款」提示', () => {
