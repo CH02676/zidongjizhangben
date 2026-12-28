@@ -5,7 +5,7 @@ import { createAccount } from '../src/db/repositories/accounts';
 import { createCategory } from '../src/db/repositories/categories';
 import { createPendingEntry } from '../src/db/repositories/pendingEntries';
 import { createTransaction, getTransaction } from '../src/db/repositories/transactions';
-import { formatMonthTitle, monthKeyOf, shiftMonth, toLocalIso } from '../src/lib/date';
+import { dayKeyOf, formatMonthTitle, monthKeyOf, shiftDay, shiftMonth, toLocalIso } from '../src/lib/date';
 import { createTestDb } from './helpers/testDb';
 
 let mockFocusCallback: (() => void) | undefined;
@@ -103,9 +103,9 @@ describe('账单首页', () => {
     expect(screen.getByText('本月支出')).toBeTruthy();
     expect(screen.getByText('本月收入')).toBeTruthy();
     expect(screen.getByText('结余')).toBeTruthy();
-    expect(screen.getByText('¥25.00')).toBeTruthy();
-    expect(screen.getByText('¥100.00')).toBeTruthy();
-    expect(screen.getByText('¥75.00')).toBeTruthy();
+    expect(screen.getByLabelText('本月支出 ¥25.00')).toBeTruthy();
+    expect(screen.getByLabelText('本月收入 ¥100.00')).toBeTruthy();
+    expect(screen.getByLabelText('本月结余 ¥75.00')).toBeTruthy();
     expect(screen.getByText('支 ¥25.00')).toBeTruthy();
     expect(screen.getByText('收 ¥100.00')).toBeTruthy();
     // 日头下方流水行：支出带负号、收入带正号、转账无符号
@@ -193,8 +193,9 @@ describe('账单首页', () => {
     });
 
     expect(screen.getByText(/新流水/)).toBeTruthy();
-    expect(screen.getByText('¥12.00')).toBeTruthy();
-    // 流水行与结余卡均为 -¥12.00
+    expect(screen.getByLabelText('本月支出 ¥12.00')).toBeTruthy();
+    expect(screen.getByLabelText('今日支出 ¥12.00')).toBeTruthy();
+    // 流水行、本月结余与今日日结余均为 -¥12.00
     expect(screen.getAllByText('-¥12.00').length).toBeGreaterThanOrEqual(2);
   });
 
@@ -212,6 +213,35 @@ describe('账单首页', () => {
     expect(screen.getByText('2 笔待确认')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('待确认 2 笔'));
     expect(mockNavigate).toHaveBeenCalledWith('/pending');
+  });
+
+  it('首页直接展示今日日结余卡片，只统计今天，点击可查看明细', async () => {
+    const { db } = await createTestDb();
+    const cash = createAccount(db, { name: '现金', type: 'cash', initialBalance: 0 });
+    const card = createAccount(db, { name: '银行卡', type: 'debit', initialBalance: 0 });
+    const food = createCategory(db, { name: '餐饮', kind: 'expense' });
+    const salary = createCategory(db, { name: '工资', kind: 'income' });
+    const today = dayKeyOf(toLocalIso(new Date()));
+    const yesterday = shiftDay(today, -1);
+    createTransaction(db, { type: 'expense', amount: 2500, categoryId: food.id, accountId: cash.id, toAccountId: null, occurredAt: `${today}T12:00:00`, note: '今天午饭' });
+    createTransaction(db, { type: 'income', amount: 10000, categoryId: salary.id, accountId: card.id, toAccountId: null, occurredAt: `${today}T09:00:00`, note: '今天补贴' });
+    createTransaction(db, { type: 'transfer', amount: 5000, categoryId: null, accountId: cash.id, toAccountId: card.id, occurredAt: `${today}T10:00:00`, note: '今天存钱' });
+    createTransaction(db, { type: 'expense', amount: 9900, categoryId: food.id, accountId: cash.id, toAccountId: null, occurredAt: `${yesterday}T12:00:00`, note: '昨天大餐' });
+
+    await render(
+      <DbProvider db={db}>
+        <BillHomeScreen />
+      </DbProvider>,
+    );
+
+    expect(screen.getByText('今日日结余')).toBeTruthy();
+    expect(screen.getByLabelText('今日收入 ¥100.00')).toBeTruthy();
+    expect(screen.getByLabelText('今日支出 ¥25.00')).toBeTruthy();
+    expect(screen.getByLabelText('今日日结余 ¥75.00')).toBeTruthy();
+    expect(screen.getByText('含转账 1 笔（不计入日结余）')).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('查看今日日结余明细'));
+    expect(mockNavigate).toHaveBeenCalledWith('/daily-summary');
   });
 
   it('点击日结余入口进入每日只读汇总页', async () => {

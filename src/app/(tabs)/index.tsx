@@ -10,8 +10,9 @@ import { countPendingEntries } from '@/db/repositories/pendingEntries';
 import { deleteTransaction, getMonthSummary, getTransaction, listTransactionsByRange, restoreTransaction } from '@/db/repositories/transactions';
 import { readAccessibilityConnected, readAccessibilityEnabled, readAutoEntryStatus, requestNotificationRebind } from '@/lib/auto-entry';
 import type { AppDb, Transaction, TransactionListItem } from '@/db/types';
+import { loadDailySummary } from '@/features/daily-summary/summary';
 import { groupTransactionsByDay, type DayGroup } from '@/features/transactions/groupByDay';
-import { formatDayTitle, formatMonthTitle, monthKeyOf, monthRange, shiftMonth, toLocalIso } from '@/lib/date';
+import { dayKeyOf, formatDayTitle, formatMonthTitle, monthKeyOf, monthRange, shiftMonth, toLocalIso } from '@/lib/date';
 import { errorMessage } from '@/lib/errors';
 import { tapFeedback } from '@/lib/haptics';
 import { formatYuan } from '@/lib/money';
@@ -146,6 +147,8 @@ export default function BillHomeScreen() {
   }, [refreshServiceStatus]);
 
   const { summary, sections, pendingCount } = useMemo(() => loadMonthView(db, month, revision), [db, month, revision]);
+  const todayKey = dayKeyOf(toLocalIso(new Date()));
+  const todaySummary = useMemo(() => loadDailySummary(db, todayKey, revision), [db, todayKey, revision]);
 
   return (
     <View style={styles.screen}>
@@ -172,16 +175,54 @@ export default function BillHomeScreen() {
         </View>
       </View>
 
+      <View style={styles.dailyCard}>
+        <View style={styles.dailyHead}>
+          <View>
+            <Text style={styles.dailyTitle}>今日日结余</Text>
+            <Text style={styles.dailyDate}>{`${formatDayTitle(todayKey)} · 只看今天`}</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="查看今日日结余明细"
+            hitSlop={8}
+            onPress={() => { if (allowTap('/daily-summary:today')) router.navigate('/daily-summary'); }}
+          >
+            <Text style={styles.dailyLink}>查看明细 ›</Text>
+          </Pressable>
+        </View>
+        <View style={styles.dailyRow}>
+          <View accessible accessibilityLabel={`今日收入 ${formatYuan(todaySummary.income)}`} style={styles.dailyItem}>
+            <Text style={styles.dailyLabel}>今日收入</Text>
+            <AmountText cents={todaySummary.income} color={colors.income} style={styles.dailyValue} />
+          </View>
+          <View accessible accessibilityLabel={`今日支出 ${formatYuan(todaySummary.expense)}`} style={styles.dailyItem}>
+            <Text style={styles.dailyLabel}>今日支出</Text>
+            <AmountText cents={todaySummary.expense} color={colors.expense} style={styles.dailyValue} />
+          </View>
+          <View accessible accessibilityLabel={`今日日结余 ${formatYuan(todaySummary.balance)}`} style={styles.dailyItem}>
+            <Text style={styles.dailyLabel}>日结余</Text>
+            <AmountText
+              cents={todaySummary.balance}
+              color={todaySummary.balance < 0 ? colors.expense : colors.primary}
+              style={styles.dailyBalance}
+            />
+          </View>
+        </View>
+        {todaySummary.transferCount > 0 ? (
+          <Text style={styles.dailyTransfer}>{`含转账 ${todaySummary.transferCount} 笔（不计入日结余）`}</Text>
+        ) : null}
+      </View>
+
       <View style={styles.summaryCard}>
-        <View style={styles.summaryItem}>
+        <View accessible accessibilityLabel={`本月支出 ${formatYuan(summary.expense)}`} style={styles.summaryItem}>
           <Text style={styles.summaryLabel}>本月支出</Text>
           <AmountText cents={summary.expense} style={styles.summaryExpense} />
         </View>
-        <View style={styles.summaryItem}>
+        <View accessible accessibilityLabel={`本月收入 ${formatYuan(summary.income)}`} style={styles.summaryItem}>
           <Text style={styles.summaryLabel}>本月收入</Text>
           <AmountText cents={summary.income} style={styles.summaryIncome} />
         </View>
-        <View style={styles.summaryItem}>
+        <View accessible accessibilityLabel={`本月结余 ${formatYuan(summary.balance)}`} style={styles.summaryItem}>
           <Text style={styles.summaryLabel}>结余</Text>
           <AmountText cents={summary.balance} style={styles.summaryBalance} />
         </View>
@@ -266,6 +307,17 @@ const styles = StyleSheet.create({
   pageTitle: { fontSize: 26, fontWeight: '700', color: colors.text },
   dailyBtn: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.full, backgroundColor: colors.primarySoft },
   dailyBtnText: { fontSize: 13, fontWeight: '600', color: colors.primary },
+  dailyCard: { backgroundColor: colors.card, marginHorizontal: spacing.lg, borderRadius: radius.lg, padding: spacing.lg, marginBottom: spacing.sm, gap: spacing.md },
+  dailyHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dailyTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  dailyDate: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  dailyLink: { fontSize: 13, fontWeight: '600', color: colors.primary },
+  dailyRow: { flexDirection: 'row' },
+  dailyItem: { flex: 1, alignItems: 'center', gap: spacing.xs },
+  dailyLabel: { fontSize: 12, color: colors.textSecondary },
+  dailyValue: { fontSize: 16, fontWeight: '700' },
+  dailyBalance: { fontSize: 18, fontWeight: '700' },
+  dailyTransfer: { fontSize: 12, color: colors.textSecondary, textAlign: 'center' },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: spacing.md, gap: spacing.xl },
   arrow: { fontSize: 26, color: colors.text, lineHeight: 28 },
   monthText: { fontSize: 17, fontWeight: '600', color: colors.text },

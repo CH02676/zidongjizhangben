@@ -39,6 +39,7 @@ function compileWithReactCompiler(relPath: string): string {
 describe('React Compiler 下的列表刷新依赖', () => {
   it.each([
     ['src/app/(tabs)/index.tsx', 'loadMonthView'],
+    ['src/app/(tabs)/index.tsx', 'loadDailySummary'],
     ['src/app/accounts.tsx', 'loadAccountsView'],
     ['src/app/categories.tsx', 'loadCategoryTreeView'],
     ['src/app/(tabs)/stats.tsx', 'loadStatsView'],
