@@ -51,6 +51,8 @@ class SelectToSpeakService : AccessibilityService() {
   private var redPacketAmount: String? = null
   private var redPacketPreparedAt: Long = 0L
   private var redPacketAuthAt: Long = 0L
+  private var lastTraceLine: String = ""
+  private var traceCount: Int = 0
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event == null) return
@@ -102,16 +104,30 @@ class SelectToSpeakService : AccessibilityService() {
     lastWindowId = event.windowId
     val now = SystemClock.uptimeMillis()
     // 支付确认后回到微信聊天页：没有独立支付成功页时，用之前记下的红包金额补发「红包已发出」事件。
-    if (redPacketAuthAt > 0L && now - redPacketAuthAt <= RED_PACKET_AUTH_TIMEOUT_MS && isWechatChatWindow()) {
-      completeRedPacketSend()
-      return
+    // 若从发红包页直接返回聊天页（没进入支付确认页），说明用户取消了发红包，清空暂存金额避免误记。
+    if (isWechatChatWindow()) {
+      if (redPacketAuthAt > 0L && now - redPacketAuthAt <= RED_PACKET_AUTH_TIMEOUT_MS) {
+        trace("node chat-complete class=${shortClass()} evt=${event.eventType}")
+        completeRedPacketSend()
+        return
+      }
+      if (redPacketAuthAt == 0L && redPacketPreparedAt > 0L) {
+        trace("node chat-cancel class=${shortClass()} evt=${event.eventType}")
+        clearRedPacketState()
+      }
     }
     // 微信只读当前活动窗口：不要把后台聊天页/旧转账卡片与红包详情页文本拼在一起，否则会把红包页误判成转账退款。
     val text = collectActiveWindowText(pkg)
     if (text.isNotEmpty()) {
+      if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || isRedPacketTraceInterested(text)) {
+        trace("node class=${shortClass()} evt=${event.eventType} len=${text.length} flags=${flagsOf(text)} prep=${redPacketAmount != null} auth=${redPacketAuthAt > 0L} skip=${shouldSkipWechatOcr()}")
+      }
       if (trackRedPacketSend(text)) return
       emitWechatNodeText(pkg, text, event.windowId)
       return
+    }
+    if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || redPacketPreparedAt > 0L || redPacketAuthAt > 0L) {
+      trace("node-empty class=${shortClass()} evt=${event.eventType} skip=${shouldSkipWechatOcr()} prep=${redPacketAmount != null} auth=${redPacketAuthAt > 0L}")
     }
     // 微信页面节点为空：等页面稳定后尝试截屏 OCR（仅微信、且不在聊天/主界面等页面）
     handler.removeCallbacks(pendingOcr)
@@ -130,7 +146,20 @@ class SelectToSpeakService : AccessibilityService() {
     if (redPacketAuthAt > 0L && now - redPacketAuthAt > RED_PACKET_AUTH_TIMEOUT_MS) clearRedPacketState()
     if (redPacketPreparedAt > 0L && redPacketAuthAt == 0L && now - redPacketPreparedAt > RED_PACKET_PREPARE_TIMEOUT_MS) clearRedPacketState()
 
-    val auth = PAYMENT_AUTH_RE.containsMatchIn(text)
+    if (redPacketAuthAt > 0L && PAYMENT_FAILURE_RE.containsMatchIn(text)) {
+      trace("pay-failure class=${shortClass()}")
+      clearRedPacketState()
+      return false
+    }
+
+    val preparePage = RED_PACKET_PREPARE_RE.containsMatchIn(text) || isPrepareWindowClass()
+    val hasAmountCue = YUAN_AMOUNT_RE.containsMatchIn(text) || BARE_DECIMAL_RE.containsMatchIn(text)
+    // 支付确认页不一定出现「确认支付/支付密码」字样（不同微信版本文案不同）：
+    // 发红包页之后进入的任意非聊天、带金额的微信支付页面都视为已进入支付确认。
+    val auth = PAYMENT_AUTH_RE.containsMatchIn(text) || (
+      !preparePage && !isWechatChatWindow() && hasAmountCue && redPacketPreparedAt > 0L
+      && now - redPacketPreparedAt <= RED_PACKET_PREPARE_TIMEOUT_MS
+    )
     if (auth && redPacketPreparedAt > 0L && now - redPacketPreparedAt <= RED_PACKET_PREPARE_TIMEOUT_MS) {
       if (redPacketAmount == null) redPacketAmount = extractYuanAmount(text)
       if (redPacketAmount != null) {
@@ -141,7 +170,7 @@ class SelectToSpeakService : AccessibilityService() {
       }
       return false
     }
-    if (RED_PACKET_PREPARE_RE.containsMatchIn(text)) {
+    if (preparePage) {
       val amount = extractYuanAmount(text)
       if (amount != null) {
         redPacketAmount = amount
@@ -154,12 +183,8 @@ class SelectToSpeakService : AccessibilityService() {
       return false
     }
     if (redPacketAuthAt > 0L && now - redPacketAuthAt <= RED_PACKET_AUTH_TIMEOUT_MS) {
-      if (PAYMENT_FAILURE_RE.containsMatchIn(text)) {
-        clearRedPacketState()
-        return false
-      }
-      // 支付确认后回到聊天页/出现成功页（部分机型没有独立成功页或窗口事件），按已支付补发一次红包支出；
-      // 取消支付会回到带「塞钱进红包」的发红包页，在上一分支重置状态，不会误记。
+      // 支付确认后出现成功页/红包页，或进入聊天页，按已支付补发一次红包支出。
+      // 取消支付会回到带「塞钱进红包」的发红包页或在聊天页清理状态，不会误记。
       if (PAYMENT_SUCCESS_RE.containsMatchIn(text) || isWechatChatWindow() || text.contains("红包")) {
         completeRedPacketSend()
         return true
@@ -173,6 +198,7 @@ class SelectToSpeakService : AccessibilityService() {
     clearRedPacketState()
     if (amount == null) return
     val now = System.currentTimeMillis()
+    trace("emit red-packet-sent class=${shortClass()}")
     AutoEntryEventBus.emit(
       mapOf(
         "channel" to "accessibility",
@@ -192,13 +218,72 @@ class SelectToSpeakService : AccessibilityService() {
   }
 
   private fun extractYuanAmount(text: String): String? {
-    val match = YUAN_AMOUNT_RE.find(text) ?: return null
-    val raw = (if (match.groupValues[1].isNotEmpty()) match.groupValues[1] else match.groupValues[2])
-      .replace(",", "").trim()
-    if (raw.isEmpty()) return null
-    val value = raw.toDoubleOrNull() ?: return null
-    if (value <= 0.0) return null
-    return "¥$raw"
+    val match = YUAN_AMOUNT_RE.find(text)
+    if (match != null) {
+      val raw = (if (match.groupValues[1].isNotEmpty()) match.groupValues[1] else match.groupValues[2])
+        .replace(",", "").trim()
+      if (raw.isNotEmpty() && (raw.toDoubleOrNull() ?: 0.0) > 0.0) return "¥$raw"
+    }
+    // 发红包输入页金额输入框可能只暴露「0.01」而没有 ¥/元，取页面中唯一的合理小数金额。
+    val bare = BARE_DECIMAL_RE.findAll(text).map { it.groupValues[1] }
+      .filter { value -> value.toDoubleOrNull()?.let { it > 0.0 && it <= 200.0 } == true }
+      .distinct().toList()
+    if (bare.size == 1) return "¥${bare[0]}"
+    return null
+  }
+
+  private fun isPrepareWindowClass(): Boolean {
+    val cls = lastWechatWindowClass ?: return false
+    return cls.contains("LuckyMoneyNewPrepareUI", ignoreCase = true) || cls.contains("LuckyMoneyPrepareUI", ignoreCase = true)
+  }
+
+  private fun shortClass(): String {
+    val cls = lastWechatWindowClass ?: return "-"
+    return cls.substringAfterLast('.')
+  }
+
+  private fun isRedPacketTraceInterested(text: String): Boolean {
+    return text.contains("红包") || text.contains("支付") || text.contains("塞钱") ||
+      PAYMENT_AUTH_RE.containsMatchIn(text) || PAYMENT_SUCCESS_RE.containsMatchIn(text) || PAYMENT_FAILURE_RE.containsMatchIn(text)
+  }
+
+  private fun flagsOf(text: String): String {
+    val sb = StringBuilder()
+    if (text.contains("塞钱进红包")) sb.append('A')
+    if (text.contains("红包封面")) sb.append('B')
+    if (YUAN_AMOUNT_RE.containsMatchIn(text)) sb.append('C')
+    if (BARE_DECIMAL_RE.containsMatchIn(text)) sb.append('D')
+    if (PAYMENT_AUTH_RE.containsMatchIn(text)) sb.append('E')
+    if (PAYMENT_SUCCESS_RE.containsMatchIn(text)) sb.append('F')
+    if (text.contains("红包")) sb.append('G')
+    if (text.contains("退款") || text.contains("退回") || text.contains("退还")) sb.append('H')
+    if (text.contains("等待对方领取") || text.contains("已被领完") || text.contains("领取了你的红包") || text.contains("恭喜发财")) sb.append('I')
+    if (text.contains("拼手气") || text.contains("普通红包")) sb.append('J')
+    if (text.contains("确认收款") || text.contains("开红包")) sb.append('K')
+    if (text.contains("支付密码")) sb.append('L')
+    if (text.contains("指纹") || text.contains("面容")) sb.append('M')
+    return if (sb.isEmpty()) "-" else sb.toString()
+  }
+
+  /** 仅记录页面结构特征的本地诊断（不包含任何界面/通知原文），用于排查发红包流程页面文案差异。 */
+  private fun trace(line: String) {
+    try {
+      traceCount += 1
+      val compact = "${System.currentTimeMillis() / 1000 % 100000} $line"
+      if (compact == lastTraceLine) return
+      if (traceCount % 30 != 0 && compact == lastTraceLine) return
+      lastTraceLine = compact
+      val file = java.io.File(applicationContext.filesDir, "auto-entry-trace.log")
+      if (file.length() > 120_000L) {
+        val backup = java.io.File(applicationContext.filesDir, "auto-entry-trace.old.log")
+        backup.delete()
+        file.renameTo(backup)
+      }
+      java.io.FileOutputStream(file, true).use { out ->
+        out.write((compact + "\n").toByteArray(Charsets.UTF_8))
+      }
+    } catch (_: Throwable) {
+    }
   }
 
   /**
@@ -391,6 +476,9 @@ class SelectToSpeakService : AccessibilityService() {
 
   private fun processWechatOcrText(lines: List<String>): Boolean {
     val text = lines.joinToString("\n").take(MAX_OCR_TEXT_LENGTH)
+    if (isRedPacketTraceInterested(text) || redPacketPreparedAt > 0L || redPacketAuthAt > 0L) {
+      trace("ocr class=${shortClass()} len=${text.length} flags=${flagsOf(text)} prep=${redPacketAmount != null} auth=${redPacketAuthAt > 0L}")
+    }
     if (trackRedPacketSend(text)) return true
     val compact = text.filterNot { it.isWhitespace() }
     if (OCR_BLOCKED_RE.containsMatchIn(compact)) return false
@@ -478,6 +566,7 @@ class SelectToSpeakService : AccessibilityService() {
     private const val RED_PACKET_AUTH_TIMEOUT_MS = 45_000L
 
     private val YUAN_AMOUNT_RE = Regex("""(?:[¥￥]\s*|(?:RMB|CNY)\s*)([0-9][0-9,]*(?:\.[0-9]{1,2})?)|([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*元""")
+    private val BARE_DECIMAL_RE = Regex("(?<![0-9.])([0-9]{1,7}\\.[0-9]{1,2})(?![0-9.])")
     private val RED_PACKET_PREPARE_RE = Regex("塞钱进红包|红包封面")
     private val PAYMENT_AUTH_RE = Regex("请输入支付密码|输入支付密码|确认支付|确认付款|立即支付|指纹支付|面容支付|验证指纹|验证面容|支付验证")
     private val PAYMENT_SUCCESS_RE = Regex("支付成功|付款成功|已支付|已付款|红包已发出|已发出红包")
