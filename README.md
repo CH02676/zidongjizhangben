@@ -58,7 +58,7 @@ cd .. && npm run check:permissions
 - `modules/` 本地 Expo 原生模块（Kotlin）
 - `plugins/` Expo config plugins（Gradle 构建配置、release manifest 权限基线）
 - `scripts/` 校验脚本（如 release 权限检查）
-- `docs/` 设计文档、实施计划、合规草案
+- `docs/` 设计文档、实施计划、合规草案；升级迭代规范与记录见 `docs/upgrade-iteration.md`（每次新增功能或修复问题不得影响已有功能）
 
 ## M3 通知监听自动记账
 
