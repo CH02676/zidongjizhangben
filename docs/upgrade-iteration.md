@@ -21,9 +21,9 @@
 
 | 项 | 值 |
 |---|---|
-| 分支 / 最新提交 | `master` / `da8becc` |
+| 分支 / 最新提交 | `master` / `64312f8` |
 | 基线日期 | 2026-12-28 |
-| 自动化测试 | `npm test -- --maxWorkers=2` → 96 套件 / 626 用例通过 |
+| 自动化测试 | `npm test -- --maxWorkers=2` → 96 套件 / 627 用例通过 |
 | 类型检查 | `npm run typecheck` 通过 |
 | 权限基线 | `npm run check:permissions` 通过 |
 | 真机 | 红米 K70 / Android 16，debug / release APK 已验收 |
@@ -322,5 +322,22 @@ cd android && ./gradlew assembleDebug --no-daemon --max-workers=2 --console=plai
 - 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 626 用例通过；`npm run typecheck`、`npm run check:permissions`、`npx expo export --platform android` 通过。
 - 回滚方式：`git revert da8becc`。
 - 遗留问题：同一微信账号 10 分钟内发两笔同金额红包，第二笔详情可能被当作同一笔；如需验证新红包，请先生成并等待旧记录处理完或间隔超过 10 分钟。
+
+### 迭代 011 — 2026-12-28：发出红包即时记账与同金额红包各自入账
+
+- 类型：问题修复 + 能力补齐
+- 变更单：用户反馈「发了一个红包没有支出，点开详情才有支出」；同时指出「同一个微信账号 10 分钟内连发两笔相同金额红包这种情况是存在的」，要求支持各自记账。
+- 排查数据：读取设备数据库确认 12:28 仅有一条点开详情后生成的 `expense 1 红包`（event_key `13083-8`），发红包支付动作本身没有任何事件（发红包输入页/支付确认页被过滤，支付后没有独立成功页，返回聊天页又被跳过）。原 10 分钟同金额红包支出去重会把两笔同金额红包合并成一条。
+- 修复：
+  - 原生发红包流程跟踪（`SelectToSpeakService.kt`，仅内存保存金额与时间，不保存界面原文）：在发红包输入页（「塞钱进红包 / 红包封面」）提取金额并暂存；进入支付确认/密码页后标记已进入支付；之后出现支付成功页或返回微信聊天页时补发一条 `红包已发出¥x` 事件（每个红包只发一次）。发红包输入页、支付确认页本身不记账；支付失败/取消回到发红包页会重置状态。
+  - 阶段区分：解析器给微信红包支出标注 `redPacketStage: sent | detail`；合成事件 `红包已发出¥x` 与通知「你发了一个红包」为 `sent`，红包详情页为 `detail`。
+  - 去重：`sent` 事件只在同一 event key 的重复快照内合并（不同 event key 的同金额发红包各自入账，`rp-` 合成 key 可被识别）；`detail` 事件在 10 分钟内按同金额支出合并到已有红包记录，已落账流水也参与比对，所以反复点详情不会新增，也不会影响两笔同金额红包各自入账。
+  - 通知与合成事件跨渠道（90 秒内同来源同金额）仍合并同一笔。
+- 影响面：`types.ts`、`parsers/common.ts`、`wechat.ts`、`wechat-ocr.ts`、`dedupe.ts`、`pipeline.ts`、`SelectToSpeakService.kt` 与测试；无 schema/路由/权限/依赖变更。原生有改动，已重建 release APK。
+- 代码改动：提交 `64312f8`。
+- 新增/修改测试：`auto-entry-dedupe.test.ts`（sent 独立、detail 合并）、`auto-entry-parser-wechat.test.ts`、`auto-entry-pipeline.test.ts`（10 分钟内两笔同金额红包各自入账、点详情不新增）；用例 626→627。
+- 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 627 用例通过；`npm run typecheck`、`npm run check:permissions`、`npx expo export --platform android`、release APK 构建与覆盖安装通过。
+- 回滚方式：`git revert 64312f8`。
+- 遗留问题：发红包即时记账依赖发红包输入页/支付确认页的节点文本能读到金额与文案，需在真机验证；若某些微信版本页面文案不同，再按实际页面补关键词。
 
 > 后续每完成一次升级迭代，按上方模板在「迭代记录」末尾追加一条。
