@@ -63,6 +63,11 @@ describe('解析器公共工具', () => {
     expect(classifyDirection('微信转账 ¥1.00 对方已收款')).toBe('expense');
     expect(classifyDirection('你转账给张三的¥100.00已退还')).toBe('refund');
     expect(classifyDirection('你发出的红包未被领取，¥0.01已退回零钱')).toBe('refund');
+    // 未领取红包详情页的「将是退款」提示不能提前按退款
+    expect(classifyDirection('Ttkl的红包 恭喜发财，大吉大利 0.01元 未领取 将于24小时后发起退款')).toBe('expense');
+    expect(classifyDirection('0.01元 未领取 将于24小时后发起退款')).toBe('expense');
+    expect(classifyDirection('Ttkl的红包 0.01元 24小时后未领取将退回')).toBe('expense');
+    expect(classifyDirection('Ttkl的红包 0.01元 未领取 已发起退款')).toBe('refund');
   });
 
   it('extractByPatterns 与 cleanMerchant 清理首尾符号和尾缀', () => {

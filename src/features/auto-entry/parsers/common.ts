@@ -34,9 +34,12 @@ export function extractExternalId(text: string): string | null {
 
 const PENDING_RECEIPT_RE = /(请收款|待收款|等待(?:你|您)?(?:确认)?收款|待你收款|待你确认收款|等待你确认收款|待确认收款|待你收钱|等待你收钱)/;
 const REFUND_RE = /(已退回|已退还|退回|退还|退款)/;
-const REFUND_DONE_RE = /(已退回|已退还|退款成功|已退款|退款到账|原路退回|退回零钱|退还零钱|已发起退款)/;
+/** 明确表示退款已经发生的措辞；「将退回零钱 / 将原路退回」等将来时不算。 */
+const REFUND_EXPLICIT_DONE_RE = /(已退回|已退还|已被?退还|已被?退回|退款成功|已退款|退款到账|已发起退款)/;
 const PENDING_OUTGOING_TRANSFER_RE = /(待对方(?:确认)?收[款钱]|等待对方(?:确认)?收[款钱])/;
 const PENDING_RED_PACKET_RE = /(等待对方领取|待对方领取|红包待领取|未领取的红包)/;
+/** 红包/转账尚未领取时的「过期后将退回」提示，不是已经发生的退款。 */
+const FUTURE_REFUND_RE = /(?:将于.{0,16}(?:发起退款|退回|退还)|(?:超时|逾期|到期)未领取|\d+\s*(?:小时|天)后.{0,16}?(?:发起退款|退回|退还|退款)|未领取.{0,16}?(?:退回|退还|发起退款))/;
 const OUTGOING_RED_PACKET_RE = /(你发了一个红包|你发了.{0,4}红包|红包已发出|已发出红包|发出红包|红包已发送|发了个红包|等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完|已被领取|已领完|未领取的红包|未被领取)/;
 const SENDER_RED_PACKET_DETAIL_RE = /(红包金额.{0,12}元|等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完|已被领取|已领完|未被领取|未领取的红包)/;
 const COUNTERPARTY_RECEIVED_RE = /(对方已(?:收款|收钱|确认收款))/;
@@ -48,11 +51,12 @@ const STRONG_EXPENSE_RE = /(已支付|支付成功|付款成功|已付款|已扣
 /** 方向映射：待收款 / 退回 / 明确的支付成功 / 对方已收款（转出方） / 发出红包 / 收入 / 支出，按此优先级匹配。 */
 export function classifyDirection(text: string): Direction {
   if (PENDING_RECEIPT_RE.test(text)) return 'pending';
+  let futureRefundOnly = false;
   if (REFUND_RE.test(text)) {
     // 「待对方确认收款」转账页与未领取红包详情页可能同时出现「超时未领取将退回 / 将于24小时后发起退款」提示，
-    // 尚未真正退款时不能判为退款，分别按转账支出 / 红包支出处理。
-    const futureRefundOnly = (PENDING_OUTGOING_TRANSFER_RE.test(text) || PENDING_RED_PACKET_RE.test(text))
-      && !REFUND_DONE_RE.test(text);
+    // 即使 OCR 漏读了「等待对方领取」等状态词，只要仍是将来时退款提示且没有已退款结果词，也不能判为退款。
+    futureRefundOnly = (PENDING_OUTGOING_TRANSFER_RE.test(text) || PENDING_RED_PACKET_RE.test(text) || FUTURE_REFUND_RE.test(text))
+      && !REFUND_EXPLICIT_DONE_RE.test(text);
     if (!futureRefundOnly) return 'refund';
   }
   if (/红包/.test(text) && /(?:已过期|过期)/.test(text) && /(?:已存入零钱|已退回|已退还|退回零钱|退还零钱)/.test(text)) return 'refund';
@@ -67,6 +71,7 @@ export function classifyDirection(text: string): Direction {
     && !/你领取了/.test(text)
   ) return 'expense';
   if (OUTGOING_RED_PACKET_RE.test(text)) return 'expense';
+  if (futureRefundOnly) return INCOME_RE.test(text) ? 'income' : 'expense';
   if (INCOME_RE.test(text)) return 'income';
   if (EXPENSE_RE.test(text)) return 'expense';
   return 'unknown';

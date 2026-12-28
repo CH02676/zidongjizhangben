@@ -462,6 +462,23 @@ describe('自动记账流水线', () => {
     expect(pending[0]).toMatchObject({ type: 'expense', amount: 1, merchant: null, categoryHint: '红包' });
   });
 
+  it('未领取红包页 OCR 漏读「等待对方领取」只剩未来退款提示时仍只记一条支出，不生成退款收入', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: ['Ttkl的红包', '0.01元', '未领取', '将于24小时后发起退款'].join('\n'),
+      eventId: 'ocr-12865-18', postedAt: '2026-12-28T11:24:57',
+    });
+    processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: 'Ttkl的红包 恭喜发财，大吉大利 0.01元 未领取 将于24小时后发起退款',
+      eventId: '12870-23', postedAt: '2026-12-28T11:25:06',
+    });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ type: 'expense', amount: 1, merchant: null, categoryHint: '红包' });
+  });
+
   it('无障碍同页面多次快照只生成一条待确认，使用余额宝付款不误判为转账', async () => {
     const { db } = await setup();
     processAutoEntryEvent(db, {

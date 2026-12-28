@@ -138,6 +138,13 @@ describe('微信界面 / OCR 多行文本解析', () => {
     expect(parseWechatOcr(['Ttkl的红包', '红包金额0.01元，已发起退款'])).toMatchObject({
       type: 'refund', amount: 1, categoryHint: '退款',
     });
+    // 页面未加载完整/OCR 漏读「等待对方领取」时，只剩「未领取 / 24小时后发起退款」也仍是发出红包支出
+    expect(parseWechatOcr(['Ttkl的红包', '0.01元', '未领取', '将于24小时后发起退款'])).toMatchObject({
+      type: 'expense', amount: 1, merchant: null, categoryHint: '红包',
+    });
+    expect(parseWechatOcr(['Ttkl的红包', '0.01元', '未被领取', '24小时后未领取将退回零钱'])).toMatchObject({
+      type: 'expense', amount: 1, categoryHint: '红包',
+    });
   });
 
   it('红包领取页残留「开红包」仍识别；发红包结果页按支出；红包退回按退款', () => {

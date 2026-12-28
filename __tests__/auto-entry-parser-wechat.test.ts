@@ -100,6 +100,10 @@ describe('微信通知解析器', () => {
     expect(parseWechatEvent({ title: '微信支付', text: '恭喜发财，大吉大利 0.01元 领取了你的红包' })).toMatchObject({
       type: 'expense', amount: 1, merchant: null, categoryHint: '红包',
     });
+    // 单行节点文本未领取红包页的未来退款提示仍按支出，不误记退款收入
+    expect(parseWechatEvent({ title: '微信支付', text: 'Ttkl的红包 恭喜发财，大吉大利 0.01元 未领取 将于24小时后发起退款' })).toMatchObject({
+      type: 'expense', amount: 1, merchant: null, categoryHint: '红包',
+    });
   });
 
   it('退回/退款 → refund 并带「退款」提示', () => {
