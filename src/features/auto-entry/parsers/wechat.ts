@@ -1,5 +1,5 @@
 import type { ParsedCandidate, ParserInput } from '../types';
-import { buildCandidateFromText, normalizeText } from './common';
+import { buildCandidateFromText, detectRedPacketStage, normalizeText } from './common';
 import { parseWechatOcrEvent } from './wechat-ocr';
 
 const WECHAT_TITLE_RE = /(?:微信(?:支付|收款|转账|退款|红包|经营)|服务通知)/;
@@ -45,12 +45,13 @@ export function parseWechatEvent(input: ParserInput): ParsedCandidate | null {
   if (!candidate) return null;
   const withMerchant = candidate.merchant && /\s/.test(candidate.merchant) ? { ...candidate, merchant: null } : candidate;
   const redPacketCue = /红包/.test(text) || /(?:恭喜发财|大吉大利|已被领完|已被领取|已领完|等待对方领取|待对方领取|领取了你的红包)/.test(text);
-  if (withMerchant.type !== 'refund' && redPacketCue) {
-    return {
+  const redPacketStage = withMerchant.type === 'expense' ? detectRedPacketStage(text) : null;
+  const result: ParsedCandidate = withMerchant.type !== 'refund' && redPacketCue
+    ? {
       ...withMerchant,
       merchant: withMerchant.type === 'expense' ? null : withMerchant.merchant,
       categoryHint: '红包',
-    };
-  }
-  return withMerchant;
+    }
+    : withMerchant;
+  return redPacketStage ? { ...result, redPacketStage } : result;
 }

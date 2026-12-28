@@ -66,7 +66,7 @@ describe('微信通知解析器', () => {
       type: 'expense', amount: 1, categoryHint: '红包',
     });
     expect(parseWechatEvent({ title: '微信支付', text: '红包已发出¥0.01' })).toMatchObject({
-      type: 'expense', amount: 1, categoryHint: '红包',
+      type: 'expense', amount: 1, categoryHint: '红包', redPacketStage: 'sent',
     });
     expect(parseWechatEvent({ title: '微信红包', text: '你发出的红包未被领取，¥0.01已退回零钱' })).toMatchObject({
       type: 'refund', amount: 1, categoryHint: '退款',
@@ -102,7 +102,7 @@ describe('微信通知解析器', () => {
     });
     // 单行节点文本未领取红包页的未来退款提示仍按支出，不误记退款收入
     expect(parseWechatEvent({ title: '微信支付', text: 'Ttkl的红包 恭喜发财，大吉大利 0.01元 未领取 将于24小时后发起退款' })).toMatchObject({
-      type: 'expense', amount: 1, merchant: null, categoryHint: '红包',
+      type: 'expense', amount: 1, merchant: null, categoryHint: '红包', redPacketStage: 'detail',
     });
     // 多窗口拼接时混入旧转账退款文案，当前红包详情页仍按支出
     expect(parseWechatEvent({ title: '微信支付', text: 'Ttkl的红包 恭喜发财，大吉大利 红包金额0.01元 等待对方领取 转账 ¥0.01 已退还' })).toMatchObject({

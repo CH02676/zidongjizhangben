@@ -1,7 +1,7 @@
 import type { ParsedCandidate, ParserInput } from '../types';
 import { toLocalIso } from '../../../lib/date';
 import {
-  buildCandidate, classifyDirection, cleanMerchant, extractAmountToCents, extractByPatterns,
+  buildCandidate, classifyDirection, cleanMerchant, detectRedPacketStage, extractAmountToCents, extractByPatterns,
   extractExternalId, normalizeText,
 } from './common';
 
@@ -176,6 +176,7 @@ export function parseWechatOcrEvent(input: ParserInput): ParsedCandidate | null 
   if (!candidate) return null;
   // 红包领取/发出结果页：归类提示「红包」，方便用户确认时直接选中红包分类；退款仍保持「退款」提示。
   const categoryHint = candidate.type === 'refund' ? '退款' : (/红包/.test(text) || outgoingRedPacket ? '红包' : candidate.categoryHint);
-  const result: ParsedCandidate = { ...candidate, categoryHint };
+  const redPacketStage = candidate.type === 'expense' ? detectRedPacketStage(text) : null;
+  const result: ParsedCandidate = { ...candidate, categoryHint, ...(redPacketStage ? { redPacketStage } : {}) };
   return occurredAt ? { ...result, occurredAt } : result;
 }

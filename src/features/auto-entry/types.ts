@@ -15,6 +15,8 @@ export interface ParsedCandidate {
   categoryHint: string | null;
   /** 从界面文本中解析出的实际发生时间（如微信账单详情「支付时间」）；缺省用事件到达时间。 */
   occurredAt?: string | null;
+  /** 微信红包阶段：发送成功（应独立记账）或详情页（应合并到已有同金额红包，避免反复点开重复/误并两笔同金额红包）。 */
+  redPacketStage?: 'sent' | 'detail' | null;
 }
 
 export interface AutoEntryEvent {

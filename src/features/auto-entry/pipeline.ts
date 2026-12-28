@@ -131,7 +131,7 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
     const dedupeCandidate: DedupeCandidate = {
       source, type: toDedupeType(candidate.type), amount: candidate.amount,
       merchant: candidate.merchant, externalId: candidate.externalId, occurredAt, channel: event.channel,
-      eventKey: event.eventId ?? null, categoryHint: candidate.categoryHint,
+      eventKey: event.eventId ?? null, categoryHint: candidate.categoryHint, redPacketStage: candidate.redPacketStage ?? null,
     };
 
     if (candidate.externalId && getTransactionByExternalId(db, candidate.externalId)) {
@@ -175,7 +175,8 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
     }
 
     // 发出红包详情页没有单号/时间：10 分钟内同来源同金额的红包支出若已确认落账，再次点开详情不再重复生成（也不叠加退款收入）。
-    if (candidate.type === 'expense' && candidate.categoryHint === '红包' && source === 'wechat') {
+    if (candidate.type === 'expense' && candidate.categoryHint === '红包' && source === 'wechat'
+      && candidate.redPacketStage === 'detail') {
       const windowSeconds = RED_PACKET_DEDUPE_WINDOW_MS / 1000;
       const recentRedPacketTx = listTransactionsByRange(
         db, shiftSeconds(occurredAt, -windowSeconds), shiftSeconds(occurredAt, windowSeconds + 1),

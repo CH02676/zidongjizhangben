@@ -97,6 +97,24 @@ describe('去重规则', () => {
       target({ channel: 'accessibility', categoryHint: '红包', type: 'expense' }),
       DEDUPE_PENDING_WINDOW_MS,
     )).toBe(false);
+    // 两个独立的「发出红包」事件即使同金额、间隔很短也各自入账；同一事件重复快照仍合并。
+    const sent = { channel: 'accessibility' as const, categoryHint: '红包', amount: 1, merchant: null, eventKey: 'rp-1', redPacketStage: 'sent' as const };
+    expect(isDuplicateCandidate(
+      { ...candidate(sent), occurredAt: '2026-12-25T12:01:00' },
+      target({ ...sent, occurredAt: '2026-12-25T12:00:00' }),
+      DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(true);
+    expect(isDuplicateCandidate(
+      { ...candidate({ ...sent, eventKey: 'rp-2' }), occurredAt: '2026-12-25T12:00:10' },
+      target({ ...sent, occurredAt: '2026-12-25T12:00:00' }),
+      DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(false);
+    // 详情页反复点开应合并到已发出的红包支出上。
+    expect(isDuplicateCandidate(
+      candidate({ channel: 'accessibility', categoryHint: '红包', amount: 1, merchant: null, eventKey: 'ocr-13000-5', redPacketStage: 'detail', occurredAt: '2026-12-25T12:01:00' }),
+      target({ channel: 'accessibility', categoryHint: '红包', amount: 1, merchant: null, eventKey: 'rp-1', occurredAt: '2026-12-25T12:00:00' }),
+      DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(true);
     expect(isDuplicateCandidate(
       candidate({ channel: 'accessibility', type: 'transfer' }), target({ channel: 'notification', type: 'expense' }), DEDUPE_PENDING_WINDOW_MS,
     )).toBe(true);

@@ -2,6 +2,18 @@ import type { PendingEntryType } from '../../../db/types';
 import type { ParsedCandidate } from '../types';
 
 export type Direction = 'expense' | 'income' | 'refund' | 'pending' | 'unknown';
+export type RedPacketStage = 'sent' | 'detail';
+
+const RED_PACKET_SENT_RE = /(?:你发了一个红包|你发了.{0,4}红包|红包已发出|已发出红包|发出红包|红包已发送|发了个红包)/;
+const RED_PACKET_DETAIL_RE = /(?:红包金额.{0,12}元|等待对方领取|待对方领取|红包待领取|未领取的红包|已被领完|已被领取|已领完|领取了你的红包|未被领取)/;
+
+/** 区分「发出红包成功」事件与「红包详情页」事件：两笔同金额红包各自发出都应各记一条，详情页点击不能重复记账。 */
+export function detectRedPacketStage(text: string): RedPacketStage | null {
+  if (RED_PACKET_SENT_RE.test(text)) return 'sent';
+  if (RED_PACKET_DETAIL_RE.test(text)) return 'detail';
+  if (/红包/.test(text) && /(?:的红包|恭喜发财|大吉大利)/.test(text)) return 'detail';
+  return null;
+}
 
 export function normalizeText(value: string): string {
   return value.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();

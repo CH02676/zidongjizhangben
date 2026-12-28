@@ -20,6 +20,7 @@ export interface DedupeCandidate {
   channel?: string;
   eventKey?: string | null;
   categoryHint?: string | null;
+  redPacketStage?: 'sent' | 'detail' | null;
 }
 
 export interface DedupeTarget {
@@ -115,7 +116,13 @@ export function isDuplicateCandidate(candidate: DedupeCandidate, target: DedupeT
   // 无障碍读取同一页面的多次快照（同源同渠道、同页面事件 key）合并；不同页面的同金额收入/转账不能合并，
   // 但页面加载/多窗口切换导致的极短时间不同 key 快照仍合并，避免同一页面出现多条待确认。
   if (candidate.channel === 'accessibility' && target.channel === 'accessibility') {
+    // 每次发出红包都是一个独立页面/事件：相同金额的两笔红包必须各自入账，只合并同一事件（相同 event key）的重复快照。
+    if (candidate.redPacketStage === 'sent') {
+      return typesCompatible(candidate.type, target.type) && sameAmount && compatibleMerchant
+        && !!candidate.eventKey && candidate.eventKey === target.eventKey && withinWindow;
+    }
     // 发出的红包详情页没有单号/时间：同一红包反复点开（如从「等待领取」到「已被领完」）在 10 分钟内按同金额+支出合并。
+    // 但两个独立的「发出红包」事件不会走这一条，避免 10 分钟内两笔同金额红包被误并。
     if (candidate.categoryHint === '红包' && target.categoryHint === '红包'
       && candidate.type === 'expense' && target.type === 'expense' && sameAmount
       && timeDiffMs(candidate.occurredAt, target.occurredAt) <= RED_PACKET_DEDUPE_WINDOW_MS) {

@@ -487,6 +487,35 @@ describe('自动记账流水线', () => {
     expect(listPendingEntries(db, 'pending')).toHaveLength(0);
   });
 
+  it('10 分钟内连发两笔同金额红包各自记账，点开详情页不再新增', async () => {
+    const { db } = await setup();
+    const first = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: '红包已发出¥0.01', eventId: 'rp-1000-1', postedAt: '2026-12-28T13:00:00',
+    });
+    const second = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: '红包已发出¥0.01', eventId: 'rp-2000-2', postedAt: '2026-12-28T13:00:30',
+    });
+    expect(first).toMatchObject({ kind: 'pending', type: 'expense', amount: 1 });
+    expect(second).toMatchObject({ kind: 'pending', type: 'expense', amount: 1 });
+    const detail1 = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: 'Ttkl的红包 恭喜发财，大吉大利 红包金额0.01元 等待对方领取',
+      eventId: '13000-3', postedAt: '2026-12-28T13:00:45',
+    });
+    const detail2 = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: 'Ttkl的红包 恭喜发财，大吉大利 红包金额0.01元 已被领完',
+      eventId: '13005-5', postedAt: '2026-12-28T13:01:10',
+    });
+    expect(detail1).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    expect(detail2).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(2);
+    expect(pending.every((p) => p.type === 'expense' && p.amount === 1 && p.categoryHint === '红包')).toBe(true);
+  });
+
   it('未领取红包页 OCR 漏读「等待对方领取」只剩未来退款提示时仍只记一条支出，不生成退款收入', async () => {
     const { db } = await setup();
     processAutoEntryEvent(db, {

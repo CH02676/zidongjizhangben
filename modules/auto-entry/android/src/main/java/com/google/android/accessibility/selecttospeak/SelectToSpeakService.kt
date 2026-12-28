@@ -46,6 +46,12 @@ class SelectToSpeakService : AccessibilityService() {
   private var lastOcrRequestAt: Long = 0L
   private var ocrAttempts = 0
 
+  // 红包发送流程：发红包页记下金额 → 支付确认页标记已进入支付 → 回到聊天页/成功页补发一条「红包已发出」事件。
+  // 只在内存保存金额，不保存界面原文。
+  private var redPacketAmount: String? = null
+  private var redPacketPreparedAt: Long = 0L
+  private var redPacketAuthAt: Long = 0L
+
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event == null) return
     try {
@@ -94,15 +100,105 @@ class SelectToSpeakService : AccessibilityService() {
     eventGeneration += 1
     ocrAttempts = 0
     lastWindowId = event.windowId
+    val now = SystemClock.uptimeMillis()
+    // 支付确认后回到微信聊天页：没有独立支付成功页时，用之前记下的红包金额补发「红包已发出」事件。
+    if (redPacketAuthAt > 0L && now - redPacketAuthAt <= RED_PACKET_AUTH_TIMEOUT_MS && isWechatChatWindow()) {
+      completeRedPacketSend()
+      return
+    }
     // 微信只读当前活动窗口：不要把后台聊天页/旧转账卡片与红包详情页文本拼在一起，否则会把红包页误判成转账退款。
     val text = collectActiveWindowText(pkg)
     if (text.isNotEmpty()) {
+      if (trackRedPacketSend(text)) return
       emitWechatNodeText(pkg, text, event.windowId)
       return
     }
     // 微信页面节点为空：等页面稳定后尝试截屏 OCR（仅微信、且不在聊天/主界面等页面）
     handler.removeCallbacks(pendingOcr)
     handler.postDelayed(pendingOcr, PAGE_SETTLE_DELAY_MS)
+  }
+
+  private fun isWechatChatWindow(): Boolean =
+    lastWechatWindowClass?.contains("LauncherUI", ignoreCase = true) == true
+
+  /**
+   * 跟踪发红包流程并返回是否已经补发了「红包已发出」事件。
+   * 发红包页/支付确认页本身仍会被后续过滤拦截，不会提前记账；只有确认支付后返回聊天页或出现支付成功页才补发一次。
+   */
+  private fun trackRedPacketSend(text: String): Boolean {
+    val now = SystemClock.uptimeMillis()
+    if (redPacketAuthAt > 0L && now - redPacketAuthAt > RED_PACKET_AUTH_TIMEOUT_MS) clearRedPacketState()
+    if (redPacketPreparedAt > 0L && redPacketAuthAt == 0L && now - redPacketPreparedAt > RED_PACKET_PREPARE_TIMEOUT_MS) clearRedPacketState()
+
+    val auth = PAYMENT_AUTH_RE.containsMatchIn(text)
+    if (auth && redPacketPreparedAt > 0L && now - redPacketPreparedAt <= RED_PACKET_PREPARE_TIMEOUT_MS) {
+      if (redPacketAmount == null) redPacketAmount = extractYuanAmount(text)
+      if (redPacketAmount != null) {
+        redPacketAuthAt = now
+        if (PAYMENT_SUCCESS_RE.containsMatchIn(text)) completeRedPacketSend()
+        // 支付确认/密码页本身不记账，交给后续成功页或返回聊天页补发事件。
+        return true
+      }
+      return false
+    }
+    if (RED_PACKET_PREPARE_RE.containsMatchIn(text)) {
+      val amount = extractYuanAmount(text)
+      if (amount != null) {
+        redPacketAmount = amount
+        redPacketPreparedAt = now
+        if (!auth) redPacketAuthAt = 0L
+        // 发红包输入页不提前记账，只记下金额等待支付确认。
+        return true
+      }
+      if (!auth) redPacketAuthAt = 0L
+      return false
+    }
+    if (redPacketAuthAt > 0L && now - redPacketAuthAt <= RED_PACKET_AUTH_TIMEOUT_MS) {
+      if (PAYMENT_FAILURE_RE.containsMatchIn(text)) {
+        clearRedPacketState()
+        return false
+      }
+      // 支付确认后回到聊天页/出现成功页（部分机型没有独立成功页或窗口事件），按已支付补发一次红包支出；
+      // 取消支付会回到带「塞钱进红包」的发红包页，在上一分支重置状态，不会误记。
+      if (PAYMENT_SUCCESS_RE.containsMatchIn(text) || isWechatChatWindow() || text.contains("红包")) {
+        completeRedPacketSend()
+        return true
+      }
+    }
+    return false
+  }
+
+  private fun completeRedPacketSend() {
+    val amount = redPacketAmount
+    clearRedPacketState()
+    if (amount == null) return
+    val now = System.currentTimeMillis()
+    AutoEntryEventBus.emit(
+      mapOf(
+        "channel" to "accessibility",
+        "packageName" to AutoEntryPackages.WECHAT,
+        "title" to "",
+        "text" to "红包已发出$amount",
+        "postedAt" to now.toDouble(),
+        "key" to "rp-$now-${lastWindowId}-$pageToken"
+      )
+    )
+  }
+
+  private fun clearRedPacketState() {
+    redPacketAmount = null
+    redPacketPreparedAt = 0L
+    redPacketAuthAt = 0L
+  }
+
+  private fun extractYuanAmount(text: String): String? {
+    val match = YUAN_AMOUNT_RE.find(text) ?: return null
+    val raw = (if (match.groupValues[1].isNotEmpty()) match.groupValues[1] else match.groupValues[2])
+      .replace(",", "").trim()
+    if (raw.isEmpty()) return null
+    val value = raw.toDoubleOrNull() ?: return null
+    if (value <= 0.0) return null
+    return "¥$raw"
   }
 
   /**
@@ -295,6 +391,7 @@ class SelectToSpeakService : AccessibilityService() {
 
   private fun processWechatOcrText(lines: List<String>): Boolean {
     val text = lines.joinToString("\n").take(MAX_OCR_TEXT_LENGTH)
+    if (trackRedPacketSend(text)) return true
     val compact = text.filterNot { it.isWhitespace() }
     if (OCR_BLOCKED_RE.containsMatchIn(compact)) return false
     val successHint = OCR_PAYMENT_HINT_RE.containsMatchIn(compact)
@@ -355,6 +452,7 @@ class SelectToSpeakService : AccessibilityService() {
 
   override fun onDestroy() {
     connected = false
+    clearRedPacketState()
     handler.removeCallbacks(pendingOcr)
     recognizer?.close()
     recognizer = null
@@ -376,6 +474,14 @@ class SelectToSpeakService : AccessibilityService() {
     private const val OCR_MAX_WIDTH = 900
     private const val MAX_OCR_TEXT_LENGTH = 3000
     private const val WECHAT_NODE_MAX_LENGTH = 400
+    private const val RED_PACKET_PREPARE_TIMEOUT_MS = 120_000L
+    private const val RED_PACKET_AUTH_TIMEOUT_MS = 45_000L
+
+    private val YUAN_AMOUNT_RE = Regex("""(?:[¥￥]\s*|(?:RMB|CNY)\s*)([0-9][0-9,]*(?:\.[0-9]{1,2})?)|([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*元""")
+    private val RED_PACKET_PREPARE_RE = Regex("塞钱进红包|红包封面")
+    private val PAYMENT_AUTH_RE = Regex("请输入支付密码|输入支付密码|确认支付|确认付款|立即支付|指纹支付|面容支付|验证指纹|验证面容|支付验证")
+    private val PAYMENT_SUCCESS_RE = Regex("支付成功|付款成功|已支付|已付款|红包已发出|已发出红包")
+    private val PAYMENT_FAILURE_RE = Regex("支付失败|付款失败|交易失败|支付取消|取消支付|验证失败|密码错误|余额不足")
 
     private val PAYMENT_HINT_RE = Regex("支付成功|付款成功|已支付|支付凭证|收款到账|收款码到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|领取了.{0,12}红包|红包到账|红包金额|红包已发出|已发出红包|发出红包|等待对方领取|待对方领取|红包待领取|已被领完|已转账|转账成功|待对方(?:确认)?收[款钱]|等待对方(?:确认)?收[款钱]|对方已(?:收款|收钱)|向你转账|给你转账|转账给你|收到.{0,8}(?:转账|付款|红包)|还款成功|退款成功|已退款|已退回|已退还|已被?退还|已被?退回|退款到账|原路退回")
     private val AMOUNT_HINT_RE = Regex("[¥￥]\\s*[0-9]|[0-9][0-9,]*\\.[0-9]{1,2}\\s*元")
