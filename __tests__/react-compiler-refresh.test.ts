@@ -49,6 +49,7 @@ describe('React Compiler 下的列表刷新依赖', () => {
     ['src/app/auto-rules.tsx', 'loadAutoRulesView'],
     ['src/app/auto-entry-guide.tsx', 'loadAutoEntryGuideView'],
     ['src/app/recurring.tsx', 'loadRecurringView'],
+    ['src/app/daily-summary.tsx', 'loadDailySummary'],
     ['src/app/privacy.tsx', 'loadPrivacySummary'],
   ])('%s 的 memo 缓存条件包含 revision', (relPath, loader) => {
     const code = compileWithReactCompiler(relPath);

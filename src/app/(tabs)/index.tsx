@@ -150,7 +150,17 @@ export default function BillHomeScreen() {
   return (
     <View style={styles.screen}>
       <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
-        <Text style={styles.pageTitle}>账单</Text>
+        <View style={styles.headerTop}>
+          <Text style={styles.pageTitle}>账单</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="日结余"
+            style={styles.dailyBtn}
+            onPress={() => { if (allowTap('/daily-summary')) router.navigate('/daily-summary'); }}
+          >
+            <Text style={styles.dailyBtnText}>日结余 ›</Text>
+          </Pressable>
+        </View>
         <View style={styles.monthRow}>
           <Pressable accessibilityRole="button" accessibilityLabel="上个月" hitSlop={12} onPress={() => setMonth((m) => shiftMonth(m, -1))}>
             <Text style={styles.arrow}>‹</Text>
@@ -252,7 +262,10 @@ export default function BillHomeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   header: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, backgroundColor: colors.bg },
+  headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   pageTitle: { fontSize: 26, fontWeight: '700', color: colors.text },
+  dailyBtn: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.full, backgroundColor: colors.primarySoft },
+  dailyBtnText: { fontSize: 13, fontWeight: '600', color: colors.primary },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: spacing.md, gap: spacing.xl },
   arrow: { fontSize: 26, color: colors.text, lineHeight: 28 },
   monthText: { fontSize: 17, fontWeight: '600', color: colors.text },

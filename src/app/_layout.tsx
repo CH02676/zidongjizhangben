@@ -37,6 +37,7 @@ export default function RootLayout() {
             <Stack.Screen name="legal" options={{ presentation: 'modal', headerShown: true, title: '协议文档' }} />
             <Stack.Screen name="privacy" options={{ presentation: 'modal', headerShown: true, title: '隐私中心' }} />
             <Stack.Screen name="about" options={{ presentation: 'modal', headerShown: true, title: '关于' }} />
+            <Stack.Screen name="daily-summary" options={{ presentation: 'modal', headerShown: true, title: '日结余' }} />
           </Stack>
         </LegalGate>
       </DbProvider>

@@ -42,6 +42,12 @@ describe('我的页', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/auto-rules');
   });
 
+  it('点击日结余跳转每日只读汇总页', async () => {
+    await render(<MineScreen />);
+    await fireEvent.press(screen.getByText('日结余'));
+    expect(mockNavigate).toHaveBeenCalledWith('/daily-summary');
+  });
+
   it('点击周期账单、CSV 导入与导出与备份跳转对应页面', async () => {
     await render(<MineScreen />);
     await fireEvent.press(screen.getByText('周期账单'));

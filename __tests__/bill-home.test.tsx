@@ -214,6 +214,13 @@ describe('账单首页', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/pending');
   });
 
+  it('点击日结余入口进入每日只读汇总页', async () => {
+    const { db } = await createTestDb();
+    await render(<DbProvider db={db}><BillHomeScreen /></DbProvider>);
+    await fireEvent.press(screen.getByLabelText('日结余'));
+    expect(mockNavigate).toHaveBeenCalledWith('/daily-summary');
+  });
+
   it('没有待确认时不显示入口条，已忽略的不计入', async () => {
     const { db } = await createTestDb();
     await render(<DbProvider db={db}><BillHomeScreen /></DbProvider>);

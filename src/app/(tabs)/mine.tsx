@@ -6,6 +6,7 @@ import { colors, radius, spacing } from '@/theme/tokens';
 
 const ITEMS = [
   { icon: '🏦', label: '账户管理', href: '/accounts' },
+  { icon: '📅', label: '日结余', href: '/daily-summary' },
   { icon: '🔁', label: '周期账单', href: '/recurring' },
   { icon: '📥', label: 'CSV 导入', href: '/csv-import' },
   { icon: '📤', label: '导出与备份', href: '/export' },

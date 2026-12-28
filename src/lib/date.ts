@@ -14,6 +14,18 @@ export function dayKeyOf(iso: string): string {
   return iso.slice(0, 10);
 }
 
+/** 在 YYYY-MM-DD 日期键上前后平移天数（跨月/跨年自动进位）。 */
+export function shiftDay(dayKey: string, delta: number): string {
+  const [year, month, day] = dayKey.split('-').map(Number);
+  const d = new Date(year, month - 1, day + delta);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+/** 返回某天的 [startIso, endIso) 范围，end 为次日 0 点。 */
+export function dayRange(dayKey: string): { startIso: string; endIso: string } {
+  return { startIso: `${dayKey}T00:00:00`, endIso: `${shiftDay(dayKey, 1)}T00:00:00` };
+}
+
 export function shiftMonth(monthKey: string, delta: number): string {
   const [year, month] = monthKey.split('-').map(Number);
   const d = new Date(year, month - 1 + delta, 1);

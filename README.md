@@ -195,3 +195,12 @@ cd android && ./gradlew assembleRelease --no-daemon --max-workers=1 \
 7. 自动记账与权限引导页隐私文案包含截屏 OCR 由本机 ML Kit 离线识别、截屏立即回收的说明。
 
 **验收记录**：2026-12-26 用户真机实测通过（红米 K70 / Android 16 / MIUI），包括协议同意、隐私中心、关于页、空状态按钮、左滑删除与撤销、保存震动、通知权限；后台/上滑锁定后仍可捕获；微信主界面与聊天页不再产生乱码待确认，正常付款捕获不受影响。
+
+## 日结余（每日只读汇总）
+
+- 入口：账单首页右上角「日结余 ›」或「我的 → 日结余」。
+- 展示选定日期的当日收入、当日支出、日结余（当日收入 - 当日支出）与当日流水明细；转账单独统计提示，不计入当日收支与日结余。
+- 支持上一天/下一天切换、日历选择日期与「回到今天」；不能切换到未来日期。
+- 只读页面，不修改任何流水，也不影响首页记账与删除；空日期显示「当天还没有记账」。
+- 逻辑位于 `src/features/daily-summary/summary.ts`（`loadDailySummary(db, dayKey, revision)`），日期工具 `shiftDay` / `dayRange` 位于 `src/lib/date.ts`。
+- 测试：`npm test -- --maxWorkers=2`、`npm run typecheck`。
