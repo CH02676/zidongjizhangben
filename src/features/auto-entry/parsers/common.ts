@@ -37,7 +37,8 @@ const REFUND_RE = /(已退回|已退还|退回|退还|退款)/;
 const REFUND_DONE_RE = /(已退回|已退还|退款成功|已退款|退款到账|原路退回|退回零钱|退还零钱|已发起退款)/;
 const PENDING_OUTGOING_TRANSFER_RE = /(待对方(?:确认)?收[款钱]|等待对方(?:确认)?收[款钱])/;
 const PENDING_RED_PACKET_RE = /(等待对方领取|待对方领取|红包待领取|未领取的红包)/;
-const OUTGOING_RED_PACKET_RE = /(你发了一个红包|你发了.{0,4}红包|红包已发出|已发出红包|发出红包|红包已发送|发了个红包|等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完)/;
+const OUTGOING_RED_PACKET_RE = /(你发了一个红包|你发了.{0,4}红包|红包已发出|已发出红包|发出红包|红包已发送|发了个红包|等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完|已被领取|已领完)/;
+const SENDER_RED_PACKET_DETAIL_RE = /(红包金额.{0,12}元|等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完|已被领取|未被领取)/;
 const COUNTERPARTY_RECEIVED_RE = /(对方已(?:收款|收钱|确认收款))/;
 const INCOME_RE = /(收款到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|领取了.{0,12}红包|红包到账|收到.{0,12}?(?:转账|付款|红包)|向你转账|给你转账|转账给你|向我转账|给我转账|向你付款|给你付款|已收到|到账|入账|收入|转入|来自.+?的(?:付款|转账|红包)|收款\s*(?:[¥￥]\s*[0-9]|[0-9][0-9,]*\.[0-9]{1,2}|[0-9][0-9,]*\s*元))/;
 const EXPENSE_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|消费|支出|付款|还款|转账|已转账|转出|取现|提现|你已转账|付款给|红包已发出|已发出红包|发出红包|红包已发送|你发了一个红包|你发了.{0,4}红包|发了个红包|红包金额|等待对方领取|待对方领取|红包待领取)/;
@@ -57,6 +58,8 @@ export function classifyDirection(text: string): Direction {
   if (/红包/.test(text) && /(?:已过期|过期)/.test(text) && /(?:已存入零钱|已退回|已退还|退回零钱|退还零钱)/.test(text)) return 'refund';
   if (STRONG_EXPENSE_RE.test(text)) return 'expense';
   if (COUNTERPARTY_RECEIVED_RE.test(text)) return 'expense';
+  // 发出的红包详情页（无论待领取还是已被领完/已领取）都是支出；收款方结果页带「已存入零钱」仍按收入。
+  if (SENDER_RED_PACKET_DETAIL_RE.test(text) && !/(?:已存入零钱|已存入钱包)/.test(text)) return 'expense';
   if (OUTGOING_RED_PACKET_RE.test(text)) return 'expense';
   if (INCOME_RE.test(text)) return 'income';
   if (EXPENSE_RE.test(text)) return 'expense';

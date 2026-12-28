@@ -86,6 +86,9 @@ describe('微信通知解析器', () => {
     expect(parseWechatEvent({ title: '时天宇', text: '[转账] ¥0.01 已被退还' })).toMatchObject({
       type: 'refund', amount: 1,
     });
+    expect(parseWechatEvent({ title: '时天宇', text: '¥0.01 已被退还' })).toMatchObject({
+      type: 'refund', amount: 1,
+    });
     expect(parseWechatEvent({ title: '时天宇', text: '晚上吃饭吗¥12.00' })).toBeNull();
     expect(parseWechatEvent({ title: '时天宇', text: '我已退还¥12.00' })).toBeNull();
   });

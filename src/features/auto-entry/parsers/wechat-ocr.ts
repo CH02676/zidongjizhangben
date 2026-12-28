@@ -165,7 +165,7 @@ export function parseWechatOcrEvent(input: ParserInput): ParsedCandidate | null 
   if (direction === 'unknown' && cueExpense) direction = 'expense';
   if (direction === 'unknown' || direction === 'pending') return null;
   let merchant = extractByPatterns(text, OCR_MERCHANT_PATTERNS) ?? extractOcrMerchant(lines, amount);
-  const outgoingRedPacket = /(?:等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完|红包已发出|已发出红包|发出红包)/.test(text);
+  const outgoingRedPacket = /(?:等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完|已被领取|已领完|红包已发出|已发出红包|发出红包|红包金额)/.test(text);
   if (outgoingRedPacket && merchant && /红包$/.test(merchant)) merchant = null;
   const externalId = extractExternalId(text) ?? extractLongNumericId(lines);
   const occurredAt = extractWechatPaymentTime(lines);

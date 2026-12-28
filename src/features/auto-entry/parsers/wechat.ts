@@ -28,10 +28,12 @@ export function parseWechatEvent(input: ParserInput): ParsedCandidate | null {
   if (!WECHAT_TITLE_RE.test(title)) {
     // 联系人会话里收到的转账/退款卡片通知（标题是联系人昵称，不是微信支付服务号）：
     // 只在文案同时具备强转账结果语义与金额时才放行，避免把普通聊天内容当成账单。
-    const strongTransferNotice = /(?:\[转账\]|转账)/.test(text)
+    const strongTransferNotice = (
+      /(?:\[转账\]|转账)/.test(text)
       && /(?:已退还|已被退还|已退回|已被退回|对方已收款|对方已收钱|待对方确认收款|等待对方确认收款)/.test(text)
-      && /(?:[¥￥]\s*[0-9]|[0-9][0-9,]*\.[0-9]{1,2}\s*元)/.test(text);
-    if (!strongTransferNotice) return null;
+    ) || /(?:已被退还|已被退回)/.test(text);
+    const hasAmount = /(?:[¥￥]\s*[0-9]|[0-9][0-9,]*\.[0-9]{1,2}\s*元)/.test(text);
+    if (!strongTransferNotice || !hasAmount) return null;
   }
   // 截屏 OCR 结果按行拼接（含换行）；走微信专用的多行识别规则。
   if (input.text.includes('\n')) return parseWechatOcrEvent(input);
