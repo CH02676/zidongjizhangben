@@ -52,9 +52,24 @@ describe('解析器公共工具', () => {
     expect(classifyDirection('今天天气不错')).toBe('unknown');
   });
 
+  it('转账/收款/红包/退款方向细分', () => {
+    expect(classifyDirection('张三向你转账¥10.00')).toBe('income');
+    expect(classifyDirection('你收到张三的转账¥10.00')).toBe('income');
+    expect(classifyDirection('你领取了张三的红包¥0.01')).toBe('income');
+    expect(classifyDirection('红包已存入零钱0.01元')).toBe('income');
+    expect(classifyDirection('你发了一个红包¥0.01')).toBe('expense');
+    expect(classifyDirection('红包已发出¥0.01')).toBe('expense');
+    expect(classifyDirection('微信转账 ¥1.00 待对方确认收款，超时未领取将退回')).toBe('expense');
+    expect(classifyDirection('微信转账 ¥1.00 对方已收款')).toBe('expense');
+    expect(classifyDirection('你转账给张三的¥100.00已退还')).toBe('refund');
+    expect(classifyDirection('你发出的红包未被领取，¥0.01已退回零钱')).toBe('refund');
+  });
+
   it('extractByPatterns 与 cleanMerchant 清理首尾符号和尾缀', () => {
     expect(cleanMerchant('「美团」')).toBe('美团');
     expect(cleanMerchant('张三的转账')).toBe('张三');
+    expect(cleanMerchant('张三的')).toBe('张三');
+    expect(extractExternalId('转账单号：4500000623')).toBe('4500000623');
     expect(cleanMerchant('   ')).toBeNull();
     expect(extractByPatterns('向美团付款¥35.00', [/向(.+?)(?:付款|转账|支付)/])).toBe('美团');
     expect(extractByPatterns('无商户信息', [/商户[:：]\s*(.+)/])).toBeNull();

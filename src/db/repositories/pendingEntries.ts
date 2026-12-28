@@ -24,6 +24,7 @@ export function createPendingEntry(db: AppDb, input: PendingEntryInput): Pending
   const row: PendingEntry = {
     id: newId(), source: input.source, channel: input.channel, type: input.type, amount: input.amount,
     merchant: input.merchant, occurredAt: input.occurredAt, externalId: input.externalId,
+    eventKey: input.eventKey ?? null,
     categoryHint: input.categoryHint ?? null, status: 'pending', createdAt: now, updatedAt: now,
   };
   db.insert(pendingEntries).values(row).run();

@@ -1,0 +1,1 @@
+ALTER TABLE `pending_entries` ADD `event_key` text;

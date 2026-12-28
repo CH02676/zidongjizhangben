@@ -87,6 +87,7 @@ export const pendingEntries = sqliteTable(
     merchant: text('merchant'),
     occurredAt: text('occurred_at').notNull(),
     externalId: text('external_id'),
+    eventKey: text('event_key'),
     categoryHint: text('category_hint'),
     status: text('status', { enum: ['pending', 'confirmed', 'ignored'] }).notNull().default('pending'),
     createdAt: text('created_at').notNull(),

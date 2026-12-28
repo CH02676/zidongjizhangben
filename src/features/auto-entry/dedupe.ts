@@ -14,6 +14,7 @@ export interface DedupeCandidate {
   externalId: string | null;
   occurredAt: string;
   channel?: string;
+  eventKey?: string | null;
 }
 
 export interface DedupeTarget {
@@ -25,6 +26,7 @@ export interface DedupeTarget {
   externalId: string | null;
   occurredAt: string;
   channel?: string;
+  eventKey?: string | null;
 }
 
 /** 微信系 / 支付宝系 / 银行-SMS 系分开去重；manual、csv 返回 null（不参与去重）。 */
@@ -104,8 +106,9 @@ export function isDuplicateCandidate(candidate: DedupeCandidate, target: DedupeT
 
   if (cg !== tg) return false;
 
-  // 无障碍读取同一页面的多次快照（同源同渠道）合并，避免一次付款生成多条待确认。
+  // 无障碍读取同一页面的多次快照（同源同渠道、同页面事件 key）合并；不同页面的同金额收入/转账不能合并。
   if (candidate.channel === 'accessibility' && target.channel === 'accessibility') {
+    if (candidate.eventKey && target.eventKey && candidate.eventKey !== target.eventKey) return false;
     return typesCompatible(candidate.type, target.type) && sameAmount && compatibleMerchant && withinWindow;
   }
 

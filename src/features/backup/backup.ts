@@ -155,6 +155,7 @@ function validateData(raw: unknown): BackupData {
     assertFormat(isString(r.id) && isString(r.source) && isString(r.channel));
     assertFormat(isOneOf(r.type, ['expense', 'income', 'transfer']) && isInt(r.amount));
     assertFormat(isNullableString(r.merchant) && isString(r.occurredAt) && isNullableString(r.externalId));
+    assertFormat(r.eventKey === undefined || isNullableString(r.eventKey));
     assertFormat(isNullableString(r.categoryHint) && isOneOf(r.status, ['pending', 'confirmed', 'ignored']));
     assertFormat(isString(r.createdAt) && isString(r.updatedAt));
   });
@@ -181,6 +182,11 @@ function validateData(raw: unknown): BackupData {
     assertFormat(row.source !== undefined && row.channel !== undefined);
   }
 
+  const pendingEntries = (raw.pendingEntries as PendingEntry[]).map((row) => ({
+    ...row,
+    eventKey: row.eventKey ?? null,
+  }));
+
   return {
     accounts: raw.accounts as Account[],
     categories: raw.categories as Category[],
@@ -188,7 +194,7 @@ function validateData(raw: unknown): BackupData {
     budgets: raw.budgets as Budget[],
     recurringRules: raw.recurringRules as RecurringRule[],
     autoImportRules: raw.autoImportRules as AutoImportRule[],
-    pendingEntries: raw.pendingEntries as PendingEntry[],
+    pendingEntries,
     settings: raw.settings as { key: string; value: string }[],
   };
 }

@@ -2,7 +2,7 @@ import type { ParsedCandidate, ParserInput } from '../types';
 import { buildCandidateFromText, normalizeText } from './common';
 import { parseWechatOcrEvent } from './wechat-ocr';
 
-const WECHAT_TITLE_RE = /微信(支付|收款|转账|退款)/;
+const WECHAT_TITLE_RE = /(?:微信(?:支付|收款|转账|退款|红包|经营)|服务通知)/;
 const MAX_SINGLE_LINE_LENGTH = 400;
 const CHAT_ARTIFACT_RE = /(?:\[|【)(?:图片|语音|视频|表情|动画表情|文件|链接|位置)(?:\]|】)/;
 const NODE_BLOCKED_RE = /(按住.{0,8}(?:说话|转文字)|待确认|全部确认|自动记账|权限引导|规则管理|加载中|正在加载)/;
@@ -10,16 +10,16 @@ const NODE_BLOCKED_RE = /(按住.{0,8}(?:说话|转文字)|待确认|全部确�
 const MERCHANT_PATTERNS: RegExp[] = [
   /商户(?:名称)?[:：]\s*([^，,。;；\s]+)/,
   /收款方[:：\s]*([^，,。;；\s]+)/,
-  /向(.+?)(?:付款|转账|支付)/,
+  /向([^你\s].*?)(?:付款|转账|支付)/,
   /付款给(.+?)(?:[，,。;；\s¥￥]|$)/,
   /转账给(.+?)(?:[，,。;；\s¥￥]|$)/,
   /在(.+?)(?:消费|支付|付款)/,
   /([^你对\s]{1,20})已(?:收款|收钱)/,
-  /来自(.+?)的(?:付款|转账|红包)/,
-  /收到(.+?)的(?:付款|转账|红包)/,
+  /(?:来自|收到(?:了)?|领取了?)(.+?)的(?:付款|转账|红包)/,
+  /([^，,。;；\s¥￥]{1,20})(?:向你|给你|给我)(?:转账|付款)/,
 ];
 
-/** 仅解析微信支付/收款/转账/退款类通知；普通聊天消息（标题为联系人）直接忽略。 */
+/** 仅解析微信支付/收款/转账/退款/红包类通知；普通聊天消息（标题为联系人）直接忽略。 */
 export function parseWechatEvent(input: ParserInput): ParsedCandidate | null {
   const title = normalizeText(input.title);
   const text = normalizeText(input.text);
@@ -32,6 +32,8 @@ export function parseWechatEvent(input: ParserInput): ParsedCandidate | null {
   if (text.length > MAX_SINGLE_LINE_LENGTH) return null;
   if (CHAT_ARTIFACT_RE.test(text) || NODE_BLOCKED_RE.test(text)) return null;
   const candidate = buildCandidateFromText({ text, merchantPatterns: MERCHANT_PATTERNS });
-  if (candidate?.merchant && /\s/.test(candidate.merchant)) return { ...candidate, merchant: null };
-  return candidate;
+  if (!candidate) return null;
+  const withMerchant = candidate.merchant && /\s/.test(candidate.merchant) ? { ...candidate, merchant: null } : candidate;
+  if (withMerchant.type !== 'refund' && /红包/.test(text)) return { ...withMerchant, categoryHint: '红包' };
+  return withMerchant;
 }

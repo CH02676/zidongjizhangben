@@ -46,7 +46,37 @@ describe('微信通知解析器', () => {
       type: 'income', amount: 1250, merchant: null,
     });
     expect(parseWechatEvent({ title: '微信收款助手', text: '成功收款¥8.80' })).toMatchObject({ type: 'income', amount: 880 });
-    expect(parseWechatEvent({ title: '微信支付', text: '红包已存入零钱0.01元' })).toMatchObject({ type: 'income', amount: 1 });
+    expect(parseWechatEvent({ title: '微信支付', text: '红包已存入零钱0.01元' })).toMatchObject({ type: 'income', amount: 1, categoryHint: '红包' });
+  });
+
+  it('收转账、收红包、发红包与红包/转账退款通知', () => {
+    expect(parseWechatEvent({ title: '微信支付', text: '张三向你转账¥88.00' })).toMatchObject({
+      type: 'income', amount: 8800, merchant: '张三',
+    });
+    expect(parseWechatEvent({ title: '微信支付', text: '你收到了李四的转账¥66.00' })).toMatchObject({
+      type: 'income', amount: 6600, merchant: '李四',
+    });
+    expect(parseWechatEvent({ title: '微信红包', text: '你领取了王五的红包¥0.01' })).toMatchObject({
+      type: 'income', amount: 1, merchant: '王五', categoryHint: '红包',
+    });
+    expect(parseWechatEvent({ title: '微信支付', text: '红包已存入零钱0.01元' })).toMatchObject({
+      type: 'income', amount: 1, categoryHint: '红包',
+    });
+    expect(parseWechatEvent({ title: '微信支付', text: '你发了一个红包¥0.01' })).toMatchObject({
+      type: 'expense', amount: 1, categoryHint: '红包',
+    });
+    expect(parseWechatEvent({ title: '微信支付', text: '红包已发出¥0.01' })).toMatchObject({
+      type: 'expense', amount: 1, categoryHint: '红包',
+    });
+    expect(parseWechatEvent({ title: '微信红包', text: '你发出的红包未被领取，¥0.01已退回零钱' })).toMatchObject({
+      type: 'refund', amount: 1, categoryHint: '退款',
+    });
+    expect(parseWechatEvent({ title: '微信支付', text: '你转账给张三的¥100.00已退还' })).toMatchObject({
+      type: 'refund', amount: 10000, merchant: '张三', categoryHint: '退款',
+    });
+    expect(parseWechatEvent({ title: '服务通知', text: '已收到转账¥20.00' })).toMatchObject({
+      type: 'income', amount: 2000,
+    });
   });
 
   it('退回/退款 → refund 并带「退款」提示', () => {

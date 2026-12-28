@@ -79,6 +79,46 @@ describe('微信界面 / OCR 多行文本解析', () => {
     expect(parseWechatOcr(['待你确认收款', '¥1.00'])).toBeNull();
   });
 
+  it('转账详情页：待对方确认/对方已收款按支出，收转账按收入', () => {
+    expect(parseWechatOcr([
+      '转账详情', '转账给张三', '-10.00', '待对方确认收款',
+      '1天后未领取将退回', '转账时间', '2026年12月26日 15:00:00', '转账单号', '4500000623202612262846144228',
+    ])).toMatchObject({
+      type: 'expense', amount: 1000, merchant: '张三', categoryHint: '转账与往来',
+      occurredAt: '2026-12-26T15:00:00', externalId: '4500000623202612262846144228',
+    });
+    expect(parseWechatOcr(['转账详情', '转账给张三', '-10.00', '对方已收款', '转账时间', '2026年12月26日 15:00:00'])).toMatchObject({
+      type: 'expense', amount: 1000, merchant: '张三',
+    });
+    expect(parseWechatOcr(['已收款', '¥10.00', '微信转账', '来自张三'])).toMatchObject({ type: 'income', amount: 1000 });
+    expect(parseWechatOcr(['微信转账', '¥10.00', '张三向你转账'])).toMatchObject({ type: 'income', amount: 1000, merchant: '张三' });
+  });
+
+  it('红包领取页残留「开红包」仍识别；发红包结果页按支出；红包退回按退款', () => {
+    expect(parseWechatOcr(['微信红包', '¥0.01', '已存入零钱', '开心收下', '开红包'])).toMatchObject({
+      type: 'income', amount: 1, categoryHint: '红包',
+    });
+    expect(parseWechatOcr(['红包已发出', '¥0.01', '等待对方领取'])).toMatchObject({
+      type: 'expense', amount: 1, categoryHint: '红包',
+    });
+    expect(parseWechatOcr(['红包已过期', '¥0.01', '已退回零钱'])).toMatchObject({
+      type: 'refund', amount: 1, categoryHint: '退款',
+    });
+    expect(parseWechatOcr(['红包已过期', '¥0.01', '已存入零钱'])).toMatchObject({
+      type: 'refund', amount: 1, categoryHint: '退款',
+    });
+  });
+
+  it('转账退款详情页识别已退还、转账时间与转账单号', () => {
+    expect(parseWechatOcr([
+      '交易详情', '转账给张三', '-100.00', '当前状态', '已退还',
+      '转账时间', '2026年12月26日 16:00:00', '转账单号', '4500000623202612262846144999',
+    ])).toMatchObject({
+      type: 'refund', amount: 10000, merchant: '张三', occurredAt: '2026-12-26T16:00:00',
+      externalId: '4500000623202612262846144999', categoryHint: '退款',
+    });
+  });
+
   it('支付凭证页保持兼容，退款按收入/退款处理', () => {
     expect(parseWechatOcr(['微信支付凭证', '¥ 0.01', '收款方', '曹红', '交易状态', '支付成功，对方已收款', '查看账单详情'])).toMatchObject({
       type: 'expense', amount: 1, merchant: '曹红',

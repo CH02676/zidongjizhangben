@@ -24,4 +24,10 @@ describe('数据库迁移', () => {
     const { db } = await createTestDb();
     await expect(migrate(db, migrations)).resolves.toBeUndefined();
   });
+
+  it('pending_entries 迁移包含 event_key 字段', async () => {
+    const { sqlite } = await createTestDb();
+    const columns = (sqlite.prepare('pragma table_info(pending_entries)').all() as { name: string }[]).map((r) => r.name);
+    expect(columns).toContain('event_key');
+  });
 });

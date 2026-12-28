@@ -156,6 +156,7 @@ export interface PendingEntry {
   merchant: string | null;
   occurredAt: string;
   externalId: string | null;
+  eventKey: string | null;
   categoryHint: string | null;
   status: PendingEntryStatus;
   createdAt: string;
@@ -170,6 +171,7 @@ export interface PendingEntryInput {
   merchant: string | null;
   occurredAt: string;
   externalId: string | null;
+  eventKey?: string | null;
   categoryHint?: string | null;
 }
 

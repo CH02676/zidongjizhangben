@@ -46,7 +46,8 @@ function merchantsCompatible(a: string | null, b: string | null): boolean {
 function toPendingTarget(entry: PendingEntry): DedupeTarget {
   return {
     id: entry.id, source: entry.source, type: entry.type, amount: entry.amount,
-    merchant: entry.merchant, externalId: entry.externalId, occurredAt: entry.occurredAt, channel: entry.channel,
+    merchant: entry.merchant, externalId: entry.externalId, occurredAt: entry.occurredAt,
+    channel: entry.channel, eventKey: entry.eventKey,
   };
 }
 
@@ -130,6 +131,7 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
     const dedupeCandidate: DedupeCandidate = {
       source, type: toDedupeType(candidate.type), amount: candidate.amount,
       merchant: candidate.merchant, externalId: candidate.externalId, occurredAt, channel: event.channel,
+      eventKey: event.eventId ?? null,
     };
 
     if (candidate.externalId && getTransactionByExternalId(db, candidate.externalId)) {
@@ -207,7 +209,7 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
 
     const pending = createPendingEntry(db, {
       source, channel: event.channel, type: entryType, amount: candidate.amount, merchant: candidate.merchant,
-      occurredAt, externalId: candidate.externalId, categoryHint,
+      occurredAt, externalId: candidate.externalId, eventKey: event.eventId ?? null, categoryHint,
     });
     return { kind: 'pending', pendingId: pending.id, amount: pending.amount, type: pending.type };
   } catch (error) {

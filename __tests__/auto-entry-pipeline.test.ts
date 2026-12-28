@@ -426,6 +426,23 @@ describe('自动记账流水线', () => {
     expect(pending[0]).toMatchObject({ source: 'bank', type: 'expense', amount: 1 });
   });
 
+  it('无障碍同页面多次快照（相同 eventKey）合并；不同页面同金额红包各自入待确认', async () => {
+    const { db } = await setup();
+    const page1 = {
+      channel: 'accessibility' as const, packageName: 'com.tencent.mm', title: '',
+      text: ['微信红包', '¥0.01', '已存入零钱'].join('\n'), eventId: 'ocr-1-2',
+    };
+    processAutoEntryEvent(db, { ...page1, postedAt: '2026-12-26T13:40:00' });
+    const samePage = processAutoEntryEvent(db, { ...page1, postedAt: '2026-12-26T13:40:05' });
+    expect(samePage).toEqual({ kind: 'ignored', reason: 'duplicate' });
+
+    const page2 = processAutoEntryEvent(db, { ...page1, eventId: 'ocr-2-3', postedAt: '2026-12-26T13:40:10' });
+    expect(page2).toMatchObject({ kind: 'pending', amount: 1, type: 'income' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(2);
+    expect(pending.every((p) => p.type === 'income' && p.amount === 1 && p.categoryHint === '红包')).toBe(true);
+  });
+
   it('无障碍同页面多次快照只生成一条待确认，使用余额宝付款不误判为转账', async () => {
     const { db } = await setup();
     processAutoEntryEvent(db, {

@@ -21,7 +21,7 @@ export function extractAmountToCents(text: string): number | null {
 }
 
 const EXTERNAL_ID_PATTERNS: RegExp[] = [
-  /(?:交易单号|订单号|交易号|流水号|凭证号|单号)[:：\s]*([A-Za-z0-9]{6,})/,
+  /(?:交易单号|订单号|交易号|流水号|凭证号|转账单号|红包单号|收款单号|单号)[:：\s]*([A-Za-z0-9]{6,})/,
 ];
 
 export function extractExternalId(text: string): string | null {
@@ -32,18 +32,27 @@ export function extractExternalId(text: string): string | null {
   return null;
 }
 
-const PENDING_RECEIPT_RE = /(请收款|待收款|等待.{0,4}收款|待你收款|待确认收款)/;
+const PENDING_RECEIPT_RE = /(请收款|待收款|等待(?:你|您)?(?:确认)?收款|待你收款|待你确认收款|等待你确认收款|待确认收款|待你收钱|等待你收钱)/;
 const REFUND_RE = /(已退回|已退还|退回|退还|退款)/;
-const INCOME_RE = /(收款到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|红包到账|收到(?:一笔)?(?:转账|付款|红包)|已收到|到账|入账|收入|转入|来自.+?的(?:付款|转账|红包)|收款\s*[¥￥]?\s*[0-9])/;
-const EXPENSE_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|消费|支出|付款|还款|转账|已转账|转出|取现|提现|你已转账|付款给)/;
+const REFUND_DONE_RE = /(已退回|已退还|退款成功|已退款|退款到账|原路退回|退回零钱|退还零钱)/;
+const PENDING_OUTGOING_TRANSFER_RE = /(待对方(?:确认)?收[款钱]|等待对方(?:确认)?收[款钱])/;
+const COUNTERPARTY_RECEIVED_RE = /(对方已(?:收款|收钱|确认收款))/;
+const INCOME_RE = /(收款到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|领取了.{0,12}红包|红包到账|收到.{0,12}?(?:转账|付款|红包)|向你转账|给你转账|转账给你|向我转账|给我转账|向你付款|给你付款|已收到|到账|入账|收入|转入|来自.+?的(?:付款|转账|红包)|收款\s*(?:[¥￥]\s*[0-9]|[0-9][0-9,]*\.[0-9]{1,2}|[0-9][0-9,]*\s*元))/;
+const EXPENSE_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|消费|支出|付款|还款|转账|已转账|转出|取现|提现|你已转账|付款给|红包已发出|已发出红包|发出红包|红包已发送|你发了一个红包|你发了.{0,4}红包|发了个红包)/;
 
 const STRONG_EXPENSE_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功)/;
 
-/** 方向映射：待收款 / 退回 / 明确的支付成功 / 收入 / 支出，按此优先级匹配。 */
+/** 方向映射：待收款 / 退回 / 明确的支付成功 / 对方已收款（转出方） / 收入 / 支出，按此优先级匹配。 */
 export function classifyDirection(text: string): Direction {
   if (PENDING_RECEIPT_RE.test(text)) return 'pending';
-  if (REFUND_RE.test(text)) return 'refund';
+  if (REFUND_RE.test(text)) {
+    // 「待对方确认收款」页可能同时出现「超时未领取将退回」之类的提示，尚未真正退款时按转账支出处理。
+    const futureRefundOnly = PENDING_OUTGOING_TRANSFER_RE.test(text) && !REFUND_DONE_RE.test(text);
+    if (!futureRefundOnly) return 'refund';
+  }
+  if (/红包/.test(text) && /(?:已过期|过期)/.test(text) && /(?:已存入零钱|已退回|已退还|退回零钱|退还零钱)/.test(text)) return 'refund';
   if (STRONG_EXPENSE_RE.test(text)) return 'expense';
+  if (COUNTERPARTY_RECEIVED_RE.test(text)) return 'expense';
   if (INCOME_RE.test(text)) return 'income';
   if (EXPENSE_RE.test(text)) return 'expense';
   return 'unknown';
@@ -52,6 +61,7 @@ export function classifyDirection(text: string): Direction {
 export function cleanMerchant(raw: string): string | null {
   let value = raw.replace(/^[「“"'【\[]+|[」”"'】\]]+$/g, '').trim();
   value = value.replace(/(?:的)?(?:转账|付款|支付)$/, '').trim();
+  value = value.replace(/的$/, '').trim();
   if (!value) return null;
   return value.length > 30 ? value.slice(0, 30) : value;
 }

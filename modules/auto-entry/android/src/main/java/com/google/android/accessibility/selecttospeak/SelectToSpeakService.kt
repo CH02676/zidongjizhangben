@@ -34,6 +34,7 @@ class SelectToSpeakService : AccessibilityService() {
   private var lastSignature: String = ""
   private var lastEmitAt: Long = 0L
   private var lastWindowId: Int = 0
+  private var pageToken: Long = 0L
 
   private var lastWechatWindowClass: String? = null
   private var lastWindowStateEventAt: Long = 0L
@@ -71,7 +72,7 @@ class SelectToSpeakService : AccessibilityService() {
 
   private fun emitEvent(pkg: String, text: String, windowId: Int) {
     val now = System.currentTimeMillis()
-    val signature = "$pkg|$text"
+    val signature = "$pkg|$pageToken|$windowId|$text"
     if (signature == lastSignature && now - lastEmitAt < SAME_TEXT_THROTTLE_MS) return
     lastSignature = signature
     lastEmitAt = now
@@ -83,7 +84,7 @@ class SelectToSpeakService : AccessibilityService() {
         "title" to "",
         "text" to text,
         "postedAt" to now.toDouble(),
-        "key" to windowId.toString()
+        "key" to "$windowId-$pageToken"
       )
     )
   }
@@ -121,6 +122,7 @@ class SelectToSpeakService : AccessibilityService() {
     // 不能再因“最近出现过非 Launcher 窗口”而忽略 LauncherUI 事件（会把聊天页截图误识别成支付页）。
     lastWechatWindowClass = className
     lastWindowStateEventAt = SystemClock.uptimeMillis()
+    pageToken += 1L
   }
 
   private fun shouldSkipWechatOcr(): Boolean {
@@ -295,7 +297,7 @@ class SelectToSpeakService : AccessibilityService() {
       return false
     }
     val now = System.currentTimeMillis()
-    val signature = "ocr|$text"
+    val signature = "ocr|$pageToken|$lastWindowId|$text"
     if (signature == lastSignature && now - lastEmitAt < SAME_TEXT_THROTTLE_MS) return false
     lastSignature = signature
     lastEmitAt = now
@@ -306,7 +308,7 @@ class SelectToSpeakService : AccessibilityService() {
         "title" to "",
         "text" to text,
         "postedAt" to now.toDouble(),
-        "key" to "ocr-$lastWindowId"
+        "key" to "ocr-$lastWindowId-$pageToken"
       )
     )
     return true
@@ -355,23 +357,23 @@ class SelectToSpeakService : AccessibilityService() {
       private set
 
     private const val SAME_TEXT_THROTTLE_MS = 15_000L
-    private const val PAGE_SETTLE_DELAY_MS = 350L
-    private const val OCR_MIN_INTERVAL_MS = 1_200L
-    private const val OCR_RETRY_DELAY_MS = 700L
-    private const val OCR_FOLLOW_UP_DELAY_MS = 800L
-    private const val RECENT_WINDOW_CHANGE_MS = 2_500L
-    private const val MAX_OCR_RETRIES = 3
+    private const val PAGE_SETTLE_DELAY_MS = 250L
+    private const val OCR_MIN_INTERVAL_MS = 900L
+    private const val OCR_RETRY_DELAY_MS = 600L
+    private const val OCR_FOLLOW_UP_DELAY_MS = 700L
+    private const val RECENT_WINDOW_CHANGE_MS = 3_000L
+    private const val MAX_OCR_RETRIES = 4
     private const val OCR_MAX_WIDTH = 900
     private const val MAX_OCR_TEXT_LENGTH = 3000
     private const val WECHAT_NODE_MAX_LENGTH = 400
 
-    private val PAYMENT_HINT_RE = Regex("支付成功|付款成功|已支付|支付凭证|收款到账|收款码到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|红包到账|转账成功|还款成功|退款成功|已退款|已退回")
+    private val PAYMENT_HINT_RE = Regex("支付成功|付款成功|已支付|支付凭证|收款到账|收款码到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|领取了.{0,12}红包|红包到账|红包已发出|已发出红包|发出红包|已转账|转账成功|待对方(?:确认)?收[款钱]|等待对方(?:确认)?收[款钱]|对方已(?:收款|收钱)|向你转账|给你转账|转账给你|收到.{0,8}(?:转账|付款|红包)|还款成功|退款成功|已退款|已退回|已退还|退款到账|原路退回")
     private val AMOUNT_HINT_RE = Regex("[¥￥]\\s*[0-9]|[0-9][0-9,]*\\.[0-9]{1,2}\\s*元")
     private val OCR_BARE_AMOUNT_RE = Regex("(?m)^\\s*[¥￥\\-−–－﹣—~≈]*\\s*[0-9][0-9,]*\\.[0-9]{2}\\s*$")
-    private val OCR_PAYMENT_HINT_RE = Regex("支付成功|付款成功|交易成功|转账成功|已支付|已付款|已扣款|支付凭证|收款到账|收款码到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|红包到账|还款成功|退款成功|已退款|已退回")
-    private val OCR_BLOCKED_RE = Regex("请输入支付密码|输入密码|确认支付|确认付款|确认收款|等待.{0,4}确认收款|待你确认收款|开红包|支付失败|付款失败|转账失败|交易失败|交易关闭|待支付|等待付款|加载中|正在加载|待确认|全部确认|自动记账|权限引导|规则管理|按住.{0,8}(?:说话|转文字)|文件传输助手|\\[(?:图片|语音|视频|表情|动画表情|文件|链接|位置)\\]|【(?:图片|语音|视频|表情|动画表情|文件|链接|位置)】")
+    private val OCR_PAYMENT_HINT_RE = Regex("支付成功|付款成功|交易成功|转账成功|已转账|待对方(?:确认)?收[款钱]|等待对方(?:确认)?收[款钱]|对方已(?:收款|收钱)|已支付|已付款|已扣款|支付凭证|收款到账|收款码到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|领取了.{0,12}红包|红包到账|红包已发出|已发出红包|发出红包|红包已发送|发了个红包|向你转账|给你转账|转账给你|收到.{0,8}(?:转账|付款|红包)|还款成功|退款成功|已退款|已退回|已退还|退款到账|原路退回")
+    private val OCR_BLOCKED_RE = Regex("请输入支付密码|输入密码|确认支付|确认付款|待你确认收款|等待你确认收款|请收款|待收款|塞钱进红包|支付失败|付款失败|转账失败|交易失败|交易关闭|待支付|等待付款|加载中|正在加载|待确认|全部确认|自动记账|权限引导|规则管理|按住.{0,8}(?:说话|转文字)|文件传输助手|\\[(?:图片|语音|视频|表情|动画表情|文件|链接|位置)\\]|【(?:图片|语音|视频|表情|动画表情|文件|链接|位置)】")
     private val WECHAT_NODE_BLOCKED_RE = Regex("\\[(?:图片|语音|视频|表情|动画表情|文件|链接|位置)\\]|【(?:图片|语音|视频|表情|动画表情|文件|链接|位置)】|按住.{0,8}(?:说话|转文字)|待确认|全部确认|自动记账|权限引导|规则管理|加载中|正在加载|文件传输助手")
-    private val OCR_BILL_MARKER_RE = Regex("当前状态|支付时[间问]|交易时[间问]|付款时[间问]|退款时[间问]|到账时[间问]|交易单号|商户单号|退款单号")
+    private val OCR_BILL_MARKER_RE = Regex("当前状态|支付时[间问]|交易时[间问]|付款时[间问]|退款时[间问]|到账时[间问]|转账时[间问]|交易单号|商户单号|退款单号|转账单号")
     private val OCR_TIME_RE = Regex("\\d{4}\\s*年\\s*\\d{1,2}\\s*月\\s*\\d{1,2}\\s*日|\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}")
     private val SKIP_OCR_CLASS_MARKERS = listOf(
       "LauncherUI",

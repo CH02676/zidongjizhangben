@@ -68,6 +68,26 @@ describe('完整备份导出与恢复', () => {
     expect(parsed.exportedAt).toBe('2026-12-26T15:00:00');
   });
 
+  it('兼容缺少 eventKey 的旧备份，恢复后 eventKey 为 null', async () => {
+    const { db } = await createTestDb();
+    await seedFull(db);
+    const backup = createBackup(db);
+    const legacy = {
+      ...backup,
+      data: {
+        ...backup.data,
+        pendingEntries: backup.data.pendingEntries.map((row) => {
+          const { eventKey: _omit, ...rest } = row;
+          return rest;
+        }),
+      },
+    };
+    const parsed = parseBackup(JSON.stringify(legacy));
+    expect(parsed.data.pendingEntries[0].eventKey).toBeNull();
+    restoreBackup(db, parsed);
+    expect(listPendingEntries(db)[0].eventKey).toBeNull();
+  });
+
   it('恢复会清除备份中不存在的当前数据', async () => {
     const { db } = await createTestDb();
     const { cash } = await seedFull(db);
