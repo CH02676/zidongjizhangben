@@ -135,6 +135,7 @@ describe('微信界面 / OCR 多行文本解析', () => {
       type: 'refund', amount: 10000, merchant: '张三', occurredAt: '2026-12-26T16:00:00',
       externalId: '4500000623202612262846144999', categoryHint: '退款',
     });
+    expect(parseWechatOcr(['转账详情', '¥0.01', '已被退还'])).toMatchObject({ type: 'refund', amount: 1 });
   });
 
   it('支付凭证页保持兼容，退款按收入/退款处理', () => {
