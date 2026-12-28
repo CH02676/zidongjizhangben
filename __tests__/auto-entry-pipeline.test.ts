@@ -146,7 +146,7 @@ describe('自动记账流水线', () => {
   });
 
   it('规则指向已归档分类时降级进待确认且不累加 hitCount', async () => {
-    const { db, other } = await setup();
+    const { db, other, wechat } = await setup();
     const rule = upsertAutoImportRule(db, { source: 'wechat', matchType: 'merchant', matchValue: '美团', categoryId: other.id, accountId: null, ignore: false });
     setCategoryArchived(db, other.id, true);
     expect(processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥35.00' }))).toMatchObject({ kind: 'pending' });
@@ -460,6 +460,31 @@ describe('自动记账流水线', () => {
     const pending = listPendingEntries(db, 'pending');
     expect(pending).toHaveLength(1);
     expect(pending[0]).toMatchObject({ type: 'expense', amount: 1, merchant: null, categoryHint: '红包' });
+  });
+
+  it('发出红包确认落账后 10 分钟内再点详情不再新增记录；混入旧退款文案也不生成加钱记录', async () => {
+    const { db, other, wechat } = await setup();
+    const sent = processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: 'Ttkl的红包 恭喜发财，大吉大利 红包金额0.01元 等待对方领取 未领取的红包，将于24小时后发起退款',
+      eventId: '12927-2', postedAt: '2026-12-28T11:34:26',
+    });
+    expect(sent).toMatchObject({ kind: 'pending', type: 'expense', amount: 1 });
+    confirmPendingEntry(db, sent.kind === 'pending' ? sent.pendingId : '', {
+      categoryId: other.id, accountId: wechat.id, learn: false,
+    });
+    // 点击详情：一个事件混入旧转账退款文案，另一个是正常红包页
+    processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: 'Ttkl的红包 恭喜发财，大吉大利 红包金额0.01元 等待对方领取 转账 ¥0.01 已退还',
+      eventId: '12958-42', postedAt: '2026-12-28T11:36:38',
+    });
+    processAutoEntryEvent(db, {
+      channel: 'accessibility', packageName: 'com.tencent.mm', title: '',
+      text: 'Ttkl的红包 恭喜发财，大吉大利 红包金额0.01元 等待对方领取',
+      eventId: '12959-42', postedAt: '2026-12-28T11:36:38',
+    });
+    expect(listPendingEntries(db, 'pending')).toHaveLength(0);
   });
 
   it('未领取红包页 OCR 漏读「等待对方领取」只剩未来退款提示时仍只记一条支出，不生成退款收入', async () => {

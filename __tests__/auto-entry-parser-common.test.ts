@@ -68,6 +68,9 @@ describe('解析器公共工具', () => {
     expect(classifyDirection('0.01元 未领取 将于24小时后发起退款')).toBe('expense');
     expect(classifyDirection('Ttkl的红包 0.01元 24小时后未领取将退回')).toBe('expense');
     expect(classifyDirection('Ttkl的红包 0.01元 未领取 已发起退款')).toBe('refund');
+    // 详情页文本混入旧转账退款卡片（如多窗口拼接）时，当前发出红包状态优先按支出
+    expect(classifyDirection('Ttkl的红包 恭喜发财，大吉大利 红包金额0.01元 等待对方领取 转账 ¥0.01 已被退还')).toBe('expense');
+    expect(classifyDirection('Ttkl的红包 恭喜发财，大吉大利 红包金额0.01元 已被领完 转账 ¥0.01 已退还')).toBe('expense');
   });
 
   it('extractByPatterns 与 cleanMerchant 清理首尾符号和尾缀', () => {

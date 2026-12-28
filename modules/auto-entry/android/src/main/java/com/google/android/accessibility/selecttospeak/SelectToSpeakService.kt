@@ -94,7 +94,8 @@ class SelectToSpeakService : AccessibilityService() {
     eventGeneration += 1
     ocrAttempts = 0
     lastWindowId = event.windowId
-    val text = collectVisibleText(pkg)
+    // 微信只读当前活动窗口：不要把后台聊天页/旧转账卡片与红包详情页文本拼在一起，否则会把红包页误判成转账退款。
+    val text = collectActiveWindowText(pkg)
     if (text.isNotEmpty()) {
       emitWechatNodeText(pkg, text, event.windowId)
       return
@@ -129,6 +130,15 @@ class SelectToSpeakService : AccessibilityService() {
     // 还不知道当前页面类名时宁可不截屏，避免在微信首页/聊天页误触发。
     val windowClass = lastWechatWindowClass ?: return true
     return SKIP_OCR_CLASS_MARKERS.any { windowClass.contains(it, ignoreCase = true) }
+  }
+
+  private fun collectActiveWindowText(pkg: String): String {
+    val texts = ArrayList<String>()
+    val activeRoot = rootInActiveWindow
+    if (activeRoot != null && activeRoot.packageName?.toString() == pkg) {
+      collectTexts(activeRoot, texts, 0)
+    }
+    return texts.joinToString(" ").replace(Regex("\\s+"), " ").trim()
   }
 
   private fun collectVisibleText(pkg: String): String {

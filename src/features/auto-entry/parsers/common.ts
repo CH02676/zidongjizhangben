@@ -43,6 +43,10 @@ const FUTURE_REFUND_RE = /(?:将于.{0,16}(?:发起退款|退回|退还)|(?:超�
 const OUTGOING_RED_PACKET_RE = /(你发了一个红包|你发了.{0,4}红包|红包已发出|已发出红包|发出红包|红包已发送|发了个红包|等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完|已被领取|已领完|未领取的红包|未被领取)/;
 const SENDER_RED_PACKET_DETAIL_RE = /(红包金额.{0,12}元|等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完|已被领取|已领完|未被领取|未领取的红包)/;
 const COUNTERPARTY_RECEIVED_RE = /(对方已(?:收款|收钱|确认收款))/;
+/** 当前正在展示的发出红包详情页状态（等待/领完），出现这些文案时不可能是旧的转账退款通知。 */
+const ACTIVE_OUTGOING_RED_PACKET_RE = /(红包金额.{0,12}元|等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完|已被领取|已领完)/;
+/** 红包已真正过期退款的明确结果文案；只有这些出现时才把红包退款判为 refund。 */
+const RED_PACKET_REFUND_DONE_RE = /(已发起退款|已退回零钱|已退还零钱|退款成功|已退款|退款到账|原路退回|红包已过期|已过期)/;
 const INCOME_RE = /(收款到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|领取了.{0,12}红包|红包到账|收到.{0,12}?(?:转账|付款|红包)|向你转账|给你转账|转账给你|向我转账|给我转账|向你付款|给你付款|已收到|到账|入账|收入|转入|来自.+?的(?:付款|转账|红包)|收款\s*(?:[¥￥]\s*[0-9]|[0-9][0-9,]*\.[0-9]{1,2}|[0-9][0-9,]*\s*元))/;
 const EXPENSE_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|消费|支出|付款|还款|转账|已转账|转出|取现|提现|你已转账|付款给|红包已发出|已发出红包|发出红包|红包已发送|你发了一个红包|你发了.{0,4}红包|发了个红包|红包金额|等待对方领取|待对方领取|红包待领取)/;
 
@@ -51,6 +55,10 @@ const STRONG_EXPENSE_RE = /(已支付|支付成功|付款成功|已付款|已扣
 /** 方向映射：待收款 / 退回 / 明确的支付成功 / 对方已收款（转出方） / 发出红包 / 收入 / 支出，按此优先级匹配。 */
 export function classifyDirection(text: string): Direction {
   if (PENDING_RECEIPT_RE.test(text)) return 'pending';
+  // 发出红包详情页的当前状态（等待领取/已被领完/领取了你的红包）优先于混合文本里旧转账卡片/其他窗口的「已退还」等退款字眼；
+  // 真正过期退款页会带「已过期 / 已发起退款 / 已退回零钱」等明确结果文案。
+  if (ACTIVE_OUTGOING_RED_PACKET_RE.test(text) && !RED_PACKET_REFUND_DONE_RE.test(text)
+    && !/(?:已存入零钱|已存入钱包|已存入零钱通)/.test(text)) return 'expense';
   let futureRefundOnly = false;
   if (REFUND_RE.test(text)) {
     // 「待对方确认收款」转账页与未领取红包详情页可能同时出现「超时未领取将退回 / 将于24小时后发起退款」提示，
@@ -71,6 +79,7 @@ export function classifyDirection(text: string): Direction {
     && !/你领取了/.test(text)
   ) return 'expense';
   if (OUTGOING_RED_PACKET_RE.test(text)) return 'expense';
+  if (/红包/.test(text) && REFUND_RE.test(text) && !RED_PACKET_REFUND_DONE_RE.test(text)) return 'expense';
   if (futureRefundOnly) return INCOME_RE.test(text) ? 'income' : 'expense';
   if (INCOME_RE.test(text)) return 'income';
   if (EXPENSE_RE.test(text)) return 'expense';

@@ -104,6 +104,10 @@ describe('微信通知解析器', () => {
     expect(parseWechatEvent({ title: '微信支付', text: 'Ttkl的红包 恭喜发财，大吉大利 0.01元 未领取 将于24小时后发起退款' })).toMatchObject({
       type: 'expense', amount: 1, merchant: null, categoryHint: '红包',
     });
+    // 多窗口拼接时混入旧转账退款文案，当前红包详情页仍按支出
+    expect(parseWechatEvent({ title: '微信支付', text: 'Ttkl的红包 恭喜发财，大吉大利 红包金额0.01元 等待对方领取 转账 ¥0.01 已退还' })).toMatchObject({
+      type: 'expense', amount: 1, merchant: null, categoryHint: '红包',
+    });
   });
 
   it('退回/退款 → refund 并带「退款」提示', () => {
