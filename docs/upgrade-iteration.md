@@ -21,9 +21,9 @@
 
 | 项 | 值 |
 |---|---|
-| 分支 / 最新提交 | `master` / `2823b9f` |
+| 分支 / 最新提交 | `master` / `23d7db8` |
 | 基线日期 | 2026-12-28 |
-| 自动化测试 | `npm test -- --maxWorkers=2` → 96 套件 / 612 用例通过 |
+| 自动化测试 | `npm test -- --maxWorkers=2` → 96 套件 / 620 用例通过 |
 | 类型检查 | `npm run typecheck` 通过 |
 | 权限基线 | `npm run check:permissions` 通过 |
 | 真机 | 红米 K70 / Android 16，debug / release APK 已验收 |
@@ -201,5 +201,27 @@ cd android && ./gradlew assembleDebug --no-daemon --max-workers=2 --console=plai
 - 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 612 用例通过；`npm run typecheck` 通过；`npm run check:permissions` 通过；`npx expo export --platform android` 通过。
 - 回滚方式：`git revert 2823b9f`（纯 JS/TS 变更，无数据库与原生影响）。
 - 遗留问题：无。
+
+### 迭代 004 — 2026-12-28：微信转账、收账、红包与退款识别修复
+
+- 类型：问题修复
+- 变更单：用户反馈转账、收账、红包、红包未接收退款、转账退款「一下也有一下没有」。
+- 根因与修复：
+  - 方向与文案：补充「张三向你转账 / 收到…的转账 / 领取了…的红包 / 红包已存入零钱 / 发红包 / 红包已发出 / 待对方确认收款 / 对方已收款 / 已退还 / 红包已过期退回」等通知与 OCR 文案；转出方「待对方确认收款」按转账支出而非退款，收方「确认收款 / 待你确认收款」仍不记录；修复「对方已收款」被误判为收入、`向(.+?)转账` 抢走「张三向你转账」商户、`收款 1天` 误命中收入等问题。
+  - 标题与商户：微信通知标题白名单增加「微信红包 / 微信经营 / 服务通知」；商户清理结尾「的」；OCR 商户候选排除更多结果页文案。
+  - 原生 OCR：去掉过宽的「确认收款」「开红包」拦截（改由 JS 精确区分待收款页与结果页）；补充新结果文案与「转账时间 / 转账单号」；OCR/节点文本节流签名加入页面 token（`pageToken`），不同页面的相同金额结果不再被 15 秒节流吞掉；缩短首拍等待并提高重试次数。
+  - 去重：待确认表新增 `event_key`（迁移 `0004_pending_event_key.sql`，旧备份缺少字段时兼容为 null）；无障碍同页面快照按相同 event key 合并，不同页面的同金额收入/转账不再在 90 秒内互相去重（避免连续两个 0.01 红包被吞）。
+  - 备份兼容：`parseBackup` 允许旧备份缺少 `eventKey` 并归一化为 null。
+- 影响面：
+  - 数据库 schema / 迁移：是（`pending_entries.event_key` 可空列，迁移 0004；已更新迁移测试与备份测试）。
+  - 已有模块：`parsers/common.ts`、`wechat.ts`、`wechat-ocr.ts`、`dedupe.ts`、`pipeline.ts`、`parsers/index.ts`（未改接口）、备份模块。
+  - 路由/页面/设置键：未变。
+  - 原生模块/权限：修改 `SelectToSpeakService.kt`（无权限变更）；已重建 release APK 覆盖安装，迁移成功且监听/无障碍正常。
+  - 隐私：不新增存储原文；`event_key` 仅存窗口/页面 token。
+- 代码改动：提交 `23d7db8`。
+- 新增/修改测试：`auto-entry-parser-common.test.ts`、`auto-entry-parser-wechat.test.ts`、`auto-entry-wechat-ocr.test.ts`、`auto-entry-dedupe.test.ts`、`auto-entry-pipeline.test.ts`、`backup.test.ts`、`db-migrate.test.ts`；用例 612→620。
+- 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 620 用例通过；`npm run typecheck`、`npm run check:permissions`、`npx expo export --platform android`、release APK 构建与覆盖安装通过；真机确认应用启动页面正常、通知监听 live、无障碍已绑定。
+- 回滚方式：`git revert 23d7db8`；数据库新增可空列不影响旧版本，可直接覆盖安装上一版 APK。
+- 遗留问题：需用户在真机重新走一遍转账、收账、红包、红包未接收退款、转账退款验证实际识别效果。
 
 > 后续每完成一次升级迭代，按上方模板在「迭代记录」末尾追加一条。
