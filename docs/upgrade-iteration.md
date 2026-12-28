@@ -21,9 +21,9 @@
 
 | 项 | 值 |
 |---|---|
-| 分支 / 最新提交 | `master` / `e6303b4` |
+| 分支 / 最新提交 | `master` / `2823b9f` |
 | 基线日期 | 2026-12-28 |
-| 自动化测试 | `npm test -- --maxWorkers=2` → 96 套件 / 610 用例通过 |
+| 自动化测试 | `npm test -- --maxWorkers=2` → 96 套件 / 612 用例通过 |
 | 类型检查 | `npm run typecheck` 通过 |
 | 权限基线 | `npm run check:permissions` 通过 |
 | 真机 | 红米 K70 / Android 16，debug / release APK 已验收 |
@@ -183,6 +183,23 @@ cd android && ./gradlew assembleDebug --no-daemon --max-workers=2 --console=plai
 - 新增/修改测试：新增 `daily-summary.test.ts`、`daily-summary-screen.test.tsx`；补充 `bill-home.test.tsx`（入口跳转）、`mine.test.tsx`（入口跳转）、`react-compiler-refresh.test.ts`（新页面 memo 缓存包含 revision）；套件 94→96，用例 598→610。
 - 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 610 用例通过；`npm run typecheck` 通过；`npm run check:permissions` 通过；`npx expo export --platform android` 通过；`npx expo start --port 8099` 重新生成 typed routes 后包含 `/daily-summary`。
 - 回滚方式：`git revert e6303b4`（纯 JS/TS 变更，无数据库与原生影响）。
+- 遗留问题：无。
+
+### 迭代 003 — 2026-12-28：首页直接展示今日日结余
+
+- 类型：新功能 / 体验优化（迭代 002 的补充）
+- 变更单：用户希望日结余在账单首页直接可见，不藏在二级页；首页展示今日收入、今日支出、日结余与当日转账笔数提示，点击「查看明细」可进入完整日结余页。
+- 影响面：
+  - 数据库 schema / 迁移：否。
+  - 已有模块/公共组件：复用 `loadDailySummary`、`AmountText`；未改公共组件。首页本月汇总卡增加无障碍标签（`本月支出/本月收入/本月结余`），原有文本与布局不变。
+  - 路由/页面/设置键：未新增路由，只复用 `/daily-summary`；首页新增卡片，保留原「日结余 ›」与「我的 → 日结余」入口。
+  - 自动记账解析器/去重/pipeline：否。
+  - 原生模块 / Manifest 权限 / 依赖：否。
+  - 隐私与协议文案：否（只读本地已有数据）。
+- 代码改动：`src/app/(tabs)/index.tsx`（调用 `loadDailySummary` 取今日汇总、渲染「今日日结余」卡片与查看明细入口）、README；提交 `2823b9f`。
+- 新增/修改测试：`bill-home.test.tsx` 新增今日日结余卡片只统计今天、转账提示与详情跳转用例；既有首页金额断言改为无障碍标签/精确文本避免重复金额歧义；`react-compiler-refresh.test.ts` 增加首页 `loadDailySummary` 缓存依赖检查；用例 610→612。
+- 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 612 用例通过；`npm run typecheck` 通过；`npm run check:permissions` 通过；`npx expo export --platform android` 通过。
+- 回滚方式：`git revert 2823b9f`（纯 JS/TS 变更，无数据库与原生影响）。
 - 遗留问题：无。
 
 > 后续每完成一次升级迭代，按上方模板在「迭代记录」末尾追加一条。
