@@ -21,9 +21,9 @@
 
 | 项 | 值 |
 |---|---|
-| 分支 / 最新提交 | `master` / `414f0fe` |
+| 分支 / 最新提交 | `master` / `e6303b4` |
 | 基线日期 | 2026-12-28 |
-| 自动化测试 | `npm test -- --maxWorkers=2` → 94 套件 / 598 用例通过 |
+| 自动化测试 | `npm test -- --maxWorkers=2` → 96 套件 / 610 用例通过 |
 | 类型检查 | `npm run typecheck` 通过 |
 | 权限基线 | `npm run check:permissions` 通过 |
 | 真机 | 红米 K70 / Android 16，debug / release APK 已验收 |
@@ -166,6 +166,23 @@ cd android && ./gradlew assembleDebug --no-daemon --max-workers=2 --console=plai
 - 新增/修改测试：无（沿用基线 94 套件 / 598 用例）。
 - 验证结果：全量测试 94 套件 / 598 用例通过；`npm run typecheck` 通过。
 - 回滚方式：`git revert` 本次文档提交即可。
+- 遗留问题：无。
+
+### 迭代 002 — 2026-12-28：日结余（每日只读汇总）
+
+- 类型：新功能（只读汇总）
+- 变更单：需要一个「日结」功能，做成每日账单汇总（只读）：按日期查看当天收入、支出、日结余（收入 - 支出）与流水明细，不做锁定、不修改流水、不影响首页记账。
+- 影响面：
+  - 数据库 schema / 迁移：否。
+  - 已有模块/公共组件：复用 `TransactionListItem`、`CategoryIcon`、`AmountText`、`EmptyState`、`CalendarPicker`，未改其行为；`src/lib/date.ts` 只新增 `shiftDay` / `dayRange`。
+  - 路由/页面/设置键：新增 `/daily-summary` 路由与 `_layout.tsx` 注册；首页标题栏新增「日结余」入口、「我的」页新增入口，未改已有入口与参数。
+  - 自动记账解析器/去重/pipeline：否。
+  - 原生模块 / Manifest 权限 / 依赖：否（无需重新打包原生，JS 经 Metro 生效）。
+  - 隐私与协议文案：否（只读本地已有数据）。
+- 代码改动：`src/features/daily-summary/summary.ts`（`loadDailySummary`）、`src/app/daily-summary.tsx`、`src/lib/date.ts`（`shiftDay`/`dayRange`）、`src/app/(tabs)/index.tsx`、`src/app/(tabs)/mine.tsx`、`src/app/_layout.tsx`、README；提交 `e6303b4`。
+- 新增/修改测试：新增 `daily-summary.test.ts`、`daily-summary-screen.test.tsx`；补充 `bill-home.test.tsx`（入口跳转）、`mine.test.tsx`（入口跳转）、`react-compiler-refresh.test.ts`（新页面 memo 缓存包含 revision）；套件 94→96，用例 598→610。
+- 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 610 用例通过；`npm run typecheck` 通过；`npm run check:permissions` 通过；`npx expo export --platform android` 通过；`npx expo start --port 8099` 重新生成 typed routes 后包含 `/daily-summary`。
+- 回滚方式：`git revert e6303b4`（纯 JS/TS 变更，无数据库与原生影响）。
 - 遗留问题：无。
 
 > 后续每完成一次升级迭代，按上方模板在「迭代记录」末尾追加一条。
