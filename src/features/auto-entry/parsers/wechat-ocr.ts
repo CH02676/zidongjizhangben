@@ -8,7 +8,7 @@ import {
 const OCR_BLOCKED_RE = /(请输入支付密码|输入密码|确认支付|确认付款|待你确认收款|等待你确认收款|请收款|待收款|塞钱进红包|支付失败|付款失败|转账失败|交易失败|交易关闭|待支付|等待付款|加载中|正在加载|待确认|全部确认|自动记账|权限引导|规则管理|按住.{0,8}(?:说话|转文字)|文件传输助手|(?:\[|【)(?:图片|语音|视频|表情|动画表情|文件|链接|位置)(?:\]|】))/;
 const OCR_CONFIRM_ACTION_RE = /确认收款/;
 const OCR_OUTGOING_PENDING_RE = /(待对方(?:确认)?收[款钱]|等待对方(?:确认)?收[款钱])/;
-const OCR_OUTCOME_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|转账成功|已转账|待对方(?:确认)?收[款钱]|等待对方(?:确认)?收[款钱]|对方已(?:收款|收钱)|已退回|已退还|已被?退还|已被?退回|退款|收款到账|成功收款|已收款|收款成功|已收钱|已存入零钱|已领取|领取成功|领取了.{0,12}红包|红包到账|红包金额|红包已发出|已发出红包|发出红包|红包已发送|等待对方领取|待对方领取|红包待领取|已被领完|发了个红包|向你转账|给你转账|转账给你|向我转账|给我转账|收到.{0,12}(?:转账|付款|红包)|到账|入账|收入)/;
+const OCR_OUTCOME_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|转账成功|已转账|待对方(?:确认)?收[款钱]|等待对方(?:确认)?收[款钱]|对方已(?:收款|收钱)|已退回|已退还|已被?退还|已被?退回|退款|收款到账|成功收款|已收款|收款成功|已收钱|已存入零钱|已领取|领取成功|领取了.{0,12}红包|红包到账|红包金额|红包已发出|已发出红包|发出红包|红包已发送|等待对方领取|待对方领取|红包待领取|已被领完|未被领取|未领取|发了个红包|向你转账|给你转账|转账给你|向我转账|给我转账|收到.{0,12}(?:转账|付款|红包)|到账|入账|收入)/;
 const OCR_DONE_OUTCOME_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|转账成功|已转账|对方已(?:收款|收钱)|已退回|已退还|已被?退还|已被?退回|退款成功|已退款|退款到账|原路退回|收款到账|成功收款|已收款|收款成功|已收钱|已存入零钱|已领取|领取成功|红包到账|红包已发出|已发出红包|发出红包|红包已发送|发了个红包|到账|入账)/;
 const LINE_AMOUNT_EXCLUDED_RE = /(优惠|立减|抵扣|红包抵扣|使用红包|红包优惠|积分|返现|代金券|原价)/;
 const LINE_AMOUNT_PREFERRED_RE = /(实付|支付金额|付款金额|转账金额|交易金额)/;
@@ -165,8 +165,8 @@ export function parseWechatOcrEvent(input: ParserInput): ParsedCandidate | null 
   if (direction === 'unknown' && cueExpense) direction = 'expense';
   if (direction === 'unknown' || direction === 'pending') return null;
   let merchant = extractByPatterns(text, OCR_MERCHANT_PATTERNS) ?? extractOcrMerchant(lines, amount);
-  const outgoingRedPacket = /(?:等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完|已被领取|已领完|红包已发出|已发出红包|发出红包|红包金额|的红包)/.test(text);
-  if (outgoingRedPacket && merchant && /红包$/.test(merchant)) merchant = null;
+  const outgoingRedPacket = /(?:等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完|已被领取|已领完|红包已发出|已发出红包|发出红包|红包金额|的红包|恭喜发财|大吉大利|未被领取|未领取的红包)/.test(text);
+  if (outgoingRedPacket && merchant && merchant !== '微信红包') merchant = null;
   const externalId = extractExternalId(text) ?? extractLongNumericId(lines);
   const occurredAt = extractWechatPaymentTime(lines);
   // 交易详情/账单详情/退款详情/转账详情页一定包含支付、退款或转账时间；未识别到时间说明页面未加载完整或 OCR 漏读，
@@ -175,7 +175,7 @@ export function parseWechatOcrEvent(input: ParserInput): ParsedCandidate | null 
   const candidate = buildCandidate({ direction, amount, merchant, externalId, text });
   if (!candidate) return null;
   // 红包领取/发出结果页：归类提示「红包」，方便用户确认时直接选中红包分类；退款仍保持「退款」提示。
-  const categoryHint = candidate.type === 'refund' ? '退款' : (/红包/.test(text) ? '红包' : candidate.categoryHint);
+  const categoryHint = candidate.type === 'refund' ? '退款' : (/红包/.test(text) || outgoingRedPacket ? '红包' : candidate.categoryHint);
   const result: ParsedCandidate = { ...candidate, categoryHint };
   return occurredAt ? { ...result, occurredAt } : result;
 }

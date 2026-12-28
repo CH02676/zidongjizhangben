@@ -3,6 +3,8 @@ import type { AutoEntrySource, PendingEntryType } from '../../db/types';
 export const DEDUPE_PENDING_WINDOW_MS = 90_000;
 /** 同一个页面在加载/多窗口切换/重复点开期间可能以不同 event key 连续触发多次 OCR；短时间内仍视为同一笔。 */
 export const ACCESSIBILITY_PAGE_CHURN_WINDOW_MS = 15_000;
+/** 红包详情页没有单号/时间，同一红包反复点开（含领完前后）按同金额+红包提示合并的窗口。 */
+export const RED_PACKET_DEDUPE_WINDOW_MS = 10 * 60_000;
 /** 历史 5 分钟流水时间窗口常量；主流水线已不再用金额+时间合并已落账流水，仅保留给纯函数测试/后续渠道使用。 */
 export const DEDUPE_TRANSACTION_WINDOW_MS = 300_000;
 
@@ -17,6 +19,7 @@ export interface DedupeCandidate {
   occurredAt: string;
   channel?: string;
   eventKey?: string | null;
+  categoryHint?: string | null;
 }
 
 export interface DedupeTarget {
@@ -29,6 +32,7 @@ export interface DedupeTarget {
   occurredAt: string;
   channel?: string;
   eventKey?: string | null;
+  categoryHint?: string | null;
 }
 
 /** 微信系 / 支付宝系 / 银行-SMS 系分开去重；manual、csv 返回 null（不参与去重）。 */
@@ -111,6 +115,12 @@ export function isDuplicateCandidate(candidate: DedupeCandidate, target: DedupeT
   // 无障碍读取同一页面的多次快照（同源同渠道、同页面事件 key）合并；不同页面的同金额收入/转账不能合并，
   // 但页面加载/多窗口切换导致的极短时间不同 key 快照仍合并，避免同一页面出现多条待确认。
   if (candidate.channel === 'accessibility' && target.channel === 'accessibility') {
+    // 发出的红包详情页没有单号/时间：同一红包反复点开（如从「等待领取」到「已被领完」）在 10 分钟内按同金额+支出合并。
+    if (candidate.categoryHint === '红包' && target.categoryHint === '红包'
+      && candidate.type === 'expense' && target.type === 'expense' && sameAmount
+      && timeDiffMs(candidate.occurredAt, target.occurredAt) <= RED_PACKET_DEDUPE_WINDOW_MS) {
+      return true;
+    }
     if (candidate.eventKey && target.eventKey && candidate.eventKey !== target.eventKey) {
       return typesCompatible(candidate.type, target.type) && sameAmount && compatibleMerchant
         && timeDiffMs(candidate.occurredAt, target.occurredAt) <= Math.min(windowMs, ACCESSIBILITY_PAGE_CHURN_WINDOW_MS);

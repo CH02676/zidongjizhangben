@@ -47,7 +47,7 @@ function toPendingTarget(entry: PendingEntry): DedupeTarget {
   return {
     id: entry.id, source: entry.source, type: entry.type, amount: entry.amount,
     merchant: entry.merchant, externalId: entry.externalId, occurredAt: entry.occurredAt,
-    channel: entry.channel, eventKey: entry.eventKey,
+    channel: entry.channel, eventKey: entry.eventKey, categoryHint: entry.categoryHint,
   };
 }
 
@@ -131,7 +131,7 @@ export function processAutoEntryEvent(db: AppDb, event: AutoEntryEvent): Pipelin
     const dedupeCandidate: DedupeCandidate = {
       source, type: toDedupeType(candidate.type), amount: candidate.amount,
       merchant: candidate.merchant, externalId: candidate.externalId, occurredAt, channel: event.channel,
-      eventKey: event.eventId ?? null,
+      eventKey: event.eventId ?? null, categoryHint: candidate.categoryHint,
     };
 
     if (candidate.externalId && getTransactionByExternalId(db, candidate.externalId)) {

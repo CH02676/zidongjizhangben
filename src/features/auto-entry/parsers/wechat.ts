@@ -44,6 +44,13 @@ export function parseWechatEvent(input: ParserInput): ParsedCandidate | null {
   const candidate = buildCandidateFromText({ text, merchantPatterns: MERCHANT_PATTERNS });
   if (!candidate) return null;
   const withMerchant = candidate.merchant && /\s/.test(candidate.merchant) ? { ...candidate, merchant: null } : candidate;
-  if (withMerchant.type !== 'refund' && /红包/.test(text)) return { ...withMerchant, categoryHint: '红包' };
+  const redPacketCue = /红包/.test(text) || /(?:恭喜发财|大吉大利|已被领完|已被领取|已领完|等待对方领取|待对方领取|领取了你的红包)/.test(text);
+  if (withMerchant.type !== 'refund' && redPacketCue) {
+    return {
+      ...withMerchant,
+      merchant: withMerchant.type === 'expense' ? null : withMerchant.merchant,
+      categoryHint: '红包',
+    };
+  }
   return withMerchant;
 }

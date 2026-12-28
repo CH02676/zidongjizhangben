@@ -93,6 +93,15 @@ describe('微信通知解析器', () => {
     expect(parseWechatEvent({ title: '时天宇', text: '我已退还¥12.00' })).toBeNull();
   });
 
+  it('发出的红包被领取后（节点单行文本）按红包支出且不带乱码商户', () => {
+    expect(parseWechatEvent({ title: '微信支付', text: 'Ttkl的红包 恭喜发财，大吉大利 红包金额0.01元 已被领完' })).toMatchObject({
+      type: 'expense', amount: 1, merchant: null, categoryHint: '红包',
+    });
+    expect(parseWechatEvent({ title: '微信支付', text: '恭喜发财，大吉大利 0.01元 领取了你的红包' })).toMatchObject({
+      type: 'expense', amount: 1, merchant: null, categoryHint: '红包',
+    });
+  });
+
   it('退回/退款 → refund 并带「退款」提示', () => {
     expect(parseWechatEvent({ title: '微信支付', text: '已退款¥25.00，原路退回' })).toEqual({
       type: 'refund', amount: 2500, merchant: null, externalId: null, categoryHint: '退款',

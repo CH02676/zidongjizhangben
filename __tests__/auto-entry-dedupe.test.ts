@@ -80,12 +80,23 @@ describe('去重规则', () => {
       target({ channel: 'accessibility', type: 'income', eventKey: 'ocr-2-3' }),
       DEDUPE_PENDING_WINDOW_MS,
     )).toBe(false);
-    // 同一页面加载/多窗口切换在极短时间内产生不同 eventKey 快照仍合并（如红包详情页 1 秒内多次 OCR）。
+    // 同一页面加载/多窗口切换/重复点开在极短时间内产生不同 eventKey 快照仍合并（如红包详情页 1 秒内多次 OCR）。
     expect(isDuplicateCandidate(
       candidate({ channel: 'accessibility', eventKey: '12716-14' }),
       target({ channel: 'accessibility', eventKey: '12715-15', occurredAt: '2026-12-25T12:00:59' }),
       DEDUPE_PENDING_WINDOW_MS,
     )).toBe(true);
+    // 红包详情页没有单号/时间：10 分钟内反复点开（含领取状态变化、不同 eventKey）同金额同类型合并且忽略商户差异。
+    expect(isDuplicateCandidate(
+      candidate({ channel: 'accessibility', categoryHint: '红包', merchant: '未领取', eventKey: 'ocr-12791-27', occurredAt: '2026-12-25T12:08:00' }),
+      target({ channel: 'accessibility', categoryHint: '红包', merchant: null, eventKey: 'ocr-12771-8' }),
+      DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(true);
+    expect(isDuplicateCandidate(
+      candidate({ channel: 'accessibility', categoryHint: '红包', type: 'income' }),
+      target({ channel: 'accessibility', categoryHint: '红包', type: 'expense' }),
+      DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(false);
     expect(isDuplicateCandidate(
       candidate({ channel: 'accessibility', type: 'transfer' }), target({ channel: 'notification', type: 'expense' }), DEDUPE_PENDING_WINDOW_MS,
     )).toBe(true);
