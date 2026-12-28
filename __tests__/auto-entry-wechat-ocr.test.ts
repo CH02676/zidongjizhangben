@@ -94,6 +94,24 @@ describe('微信界面 / OCR 多行文本解析', () => {
     expect(parseWechatOcr(['微信转账', '¥10.00', '张三向你转账'])).toMatchObject({ type: 'income', amount: 1000, merchant: '张三' });
   });
 
+  it('红包发出后的详情页按支出识别并提示红包分类，过期退款仍按退款', () => {
+    const sent = [
+      'Ttkl的红包', '恭喜发财，大吉大利',
+      '红包金额0.01元，等待对方领取',
+      '未领取的红包，将于24小时后发起退款',
+    ];
+    expect(parseWechatOcr(sent)).toMatchObject({
+      type: 'expense', amount: 1, merchant: null, categoryHint: '红包',
+    });
+    expect(parseWechatOcr([
+      'Ttkl的红包', '恭喜发财，大吉大利',
+      '红包金额0.01元，已被领完', '时天宇领取了你的红包',
+    ])).toMatchObject({ type: 'expense', amount: 1, merchant: null, categoryHint: '红包' });
+    expect(parseWechatOcr(['Ttkl的红包', '红包金额0.01元，已发起退款'])).toMatchObject({
+      type: 'refund', amount: 1, categoryHint: '退款',
+    });
+  });
+
   it('红包领取页残留「开红包」仍识别；发红包结果页按支出；红包退回按退款', () => {
     expect(parseWechatOcr(['微信红包', '¥0.01', '已存入零钱', '开心收下', '开红包'])).toMatchObject({
       type: 'income', amount: 1, categoryHint: '红包',
