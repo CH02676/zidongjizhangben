@@ -436,11 +436,26 @@ describe('自动记账流水线', () => {
     const samePage = processAutoEntryEvent(db, { ...page1, postedAt: '2026-12-26T13:40:05' });
     expect(samePage).toEqual({ kind: 'ignored', reason: 'duplicate' });
 
-    const page2 = processAutoEntryEvent(db, { ...page1, eventId: 'ocr-2-3', postedAt: '2026-12-26T13:40:10' });
+    const page2 = processAutoEntryEvent(db, { ...page1, eventId: 'ocr-2-3', postedAt: '2026-12-26T13:40:30' });
     expect(page2).toMatchObject({ kind: 'pending', amount: 1, type: 'income' });
     const pending = listPendingEntries(db, 'pending');
     expect(pending).toHaveLength(2);
     expect(pending.every((p) => p.type === 'income' && p.amount === 1 && p.categoryHint === '红包')).toBe(true);
+  });
+
+  it('红包详情页加载抖动/重复点开产生的不同 eventKey 快照只生成一条支出待确认', async () => {
+    const { db } = await setup();
+    const base = {
+      channel: 'accessibility' as const, packageName: 'com.tencent.mm', title: '',
+      text: ['Ttkl的红包', '恭喜发财，大吉大利', '0.01元', '未领取', '未领取的红包，将于24小时后发起退款'].join('\n'),
+    };
+    processAutoEntryEvent(db, { ...base, eventId: '12709-10', postedAt: '2026-12-28T11:02:11' });
+    processAutoEntryEvent(db, { ...base, eventId: '12716-14', postedAt: '2026-12-28T11:02:19' });
+    processAutoEntryEvent(db, { ...base, eventId: '12715-15', postedAt: '2026-12-28T11:02:20' });
+    processAutoEntryEvent(db, { ...base, eventId: '12716-15', postedAt: '2026-12-28T11:02:20' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ type: 'expense', amount: 1, merchant: null, categoryHint: '红包' });
   });
 
   it('无障碍同页面多次快照只生成一条待确认，使用余额宝付款不误判为转账', async () => {

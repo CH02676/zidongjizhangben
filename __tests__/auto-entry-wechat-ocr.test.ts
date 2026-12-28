@@ -114,6 +114,15 @@ describe('微信界面 / OCR 多行文本解析', () => {
     expect(parseWechatOcr(['Ttkl的红包', '红包金额0.01元，已被领取'])).toMatchObject({
       type: 'expense', amount: 1, merchant: null, categoryHint: '红包',
     });
+    // 页面只加载一部分（缺「红包金额/等待对方领取」）且出现「已领取」时，仍按发出红包支出，不误记收入
+    expect(parseWechatOcr(['Ttkl的红包', '恭喜发财，大吉大利', '0.01元', '已领取'])).toMatchObject({
+      type: 'expense', amount: 1, merchant: null, categoryHint: '红包',
+    });
+    // 商户不取状态行「未领取」
+    expect(parseWechatOcr([
+      'Ttkl的红包', '恭喜发财，大吉大利', '0.01元', '未领取',
+      '未领取的红包，将于24小时后发起退款',
+    ])).toMatchObject({ type: 'expense', amount: 1, merchant: null, categoryHint: '红包' });
     // 收款方红包结果页带「已存入零钱」仍按收入
     expect(parseWechatOcr(['Ttkl的红包', '红包金额0.01元', '已存入零钱'])).toMatchObject({
       type: 'income', amount: 1, categoryHint: '红包',

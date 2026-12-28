@@ -1,6 +1,8 @@
 import type { AutoEntrySource, PendingEntryType } from '../../db/types';
 
 export const DEDUPE_PENDING_WINDOW_MS = 90_000;
+/** 同一个页面在加载/多窗口切换/重复点开期间可能以不同 event key 连续触发多次 OCR；短时间内仍视为同一笔。 */
+export const ACCESSIBILITY_PAGE_CHURN_WINDOW_MS = 15_000;
 /** 历史 5 分钟流水时间窗口常量；主流水线已不再用金额+时间合并已落账流水，仅保留给纯函数测试/后续渠道使用。 */
 export const DEDUPE_TRANSACTION_WINDOW_MS = 300_000;
 
@@ -106,9 +108,13 @@ export function isDuplicateCandidate(candidate: DedupeCandidate, target: DedupeT
 
   if (cg !== tg) return false;
 
-  // 无障碍读取同一页面的多次快照（同源同渠道、同页面事件 key）合并；不同页面的同金额收入/转账不能合并。
+  // 无障碍读取同一页面的多次快照（同源同渠道、同页面事件 key）合并；不同页面的同金额收入/转账不能合并，
+  // 但页面加载/多窗口切换导致的极短时间不同 key 快照仍合并，避免同一页面出现多条待确认。
   if (candidate.channel === 'accessibility' && target.channel === 'accessibility') {
-    if (candidate.eventKey && target.eventKey && candidate.eventKey !== target.eventKey) return false;
+    if (candidate.eventKey && target.eventKey && candidate.eventKey !== target.eventKey) {
+      return typesCompatible(candidate.type, target.type) && sameAmount && compatibleMerchant
+        && timeDiffMs(candidate.occurredAt, target.occurredAt) <= Math.min(windowMs, ACCESSIBILITY_PAGE_CHURN_WINDOW_MS);
+    }
     return typesCompatible(candidate.type, target.type) && sameAmount && compatibleMerchant && withinWindow;
   }
 

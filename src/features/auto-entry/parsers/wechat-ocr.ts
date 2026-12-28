@@ -37,7 +37,7 @@ const OCR_CHROME_WORDS = [
   '常见问题', '账单分类', '支付奖励', '查看商家订单', '投诉', '已存入零钱', '已领取', '领取成功',
   '已收款', '已退还', '已退回', '退款成功', '收款成功', '已转账', '转账成功', '红包已发出', '已发出红包',
   '待对方确认收款', '待你确认收款', '二维码收款', '收款方', '转账给', '转账说明', '对方已收款', '对方已收钱', '已收钱', '已到账',
-  '恭喜发财', '大吉大利', '红包金额', '等待对方领取', '待对方领取', '红包待领取', '未领取的红包', '发起退款', '已被领完', '领取了你的红包',
+  '恭喜发财', '大吉大利', '红包金额', '等待对方领取', '待对方领取', '红包待领取', '未领取的红包', '未领取', '待领取', '等待领取', '发起退款', '已被领完', '已被领取', '领取了你的红包',
 ];
 const GENERIC_MERCHANTS = new Set(['微信', '微信支付', '微信收款助手', '微信转账', '支付宝', '云闪付', '服务通知', '自动记账']);
 
@@ -165,7 +165,7 @@ export function parseWechatOcrEvent(input: ParserInput): ParsedCandidate | null 
   if (direction === 'unknown' && cueExpense) direction = 'expense';
   if (direction === 'unknown' || direction === 'pending') return null;
   let merchant = extractByPatterns(text, OCR_MERCHANT_PATTERNS) ?? extractOcrMerchant(lines, amount);
-  const outgoingRedPacket = /(?:等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完|已被领取|已领完|红包已发出|已发出红包|发出红包|红包金额)/.test(text);
+  const outgoingRedPacket = /(?:等待对方领取|待对方领取|红包待领取|领取了你的红包|已被领完|已被领取|已领完|红包已发出|已发出红包|发出红包|红包金额|的红包)/.test(text);
   if (outgoingRedPacket && merchant && /红包$/.test(merchant)) merchant = null;
   const externalId = extractExternalId(text) ?? extractLongNumericId(lines);
   const occurredAt = extractWechatPaymentTime(lines);

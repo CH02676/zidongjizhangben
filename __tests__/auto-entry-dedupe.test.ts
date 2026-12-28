@@ -74,12 +74,18 @@ describe('去重规则', () => {
     expect(isDuplicateCandidate(
       candidate({ channel: 'accessibility', eventKey: 'ocr-1-2' }), target({ channel: 'accessibility', eventKey: 'ocr-1-2' }), DEDUPE_PENDING_WINDOW_MS,
     )).toBe(true);
-    // 不同页面（不同 eventKey）的同金额收入/转账不合并，避免连续两笔 0.01 红包被吞。
+    // 不同页面、间隔较久（>15 秒）的同金额收入/转账不合并，避免连续两笔 0.01 红包被吞。
     expect(isDuplicateCandidate(
       candidate({ channel: 'accessibility', type: 'income', eventKey: 'ocr-1-2' }),
       target({ channel: 'accessibility', type: 'income', eventKey: 'ocr-2-3' }),
       DEDUPE_PENDING_WINDOW_MS,
     )).toBe(false);
+    // 同一页面加载/多窗口切换在极短时间内产生不同 eventKey 快照仍合并（如红包详情页 1 秒内多次 OCR）。
+    expect(isDuplicateCandidate(
+      candidate({ channel: 'accessibility', eventKey: '12716-14' }),
+      target({ channel: 'accessibility', eventKey: '12715-15', occurredAt: '2026-12-25T12:00:59' }),
+      DEDUPE_PENDING_WINDOW_MS,
+    )).toBe(true);
     expect(isDuplicateCandidate(
       candidate({ channel: 'accessibility', type: 'transfer' }), target({ channel: 'notification', type: 'expense' }), DEDUPE_PENDING_WINDOW_MS,
     )).toBe(true);

@@ -357,7 +357,7 @@ class SelectToSpeakService : AccessibilityService() {
       private set
 
     private const val SAME_TEXT_THROTTLE_MS = 15_000L
-    private const val PAGE_SETTLE_DELAY_MS = 250L
+    private const val PAGE_SETTLE_DELAY_MS = 400L
     private const val OCR_MIN_INTERVAL_MS = 900L
     private const val OCR_RETRY_DELAY_MS = 600L
     private const val OCR_FOLLOW_UP_DELAY_MS = 700L
