@@ -21,7 +21,7 @@
 
 | 项 | 值 |
 |---|---|
-| 分支 / 最新提交 | `master` / `3b1e09e` |
+| 分支 / 最新提交 | `master` / `fb5093d` |
 | 基线日期 | 2026-12-28 |
 | 自动化测试 | `npm test -- --maxWorkers=2` → 96 套件 / 622 用例通过 |
 | 类型检查 | `npm run typecheck` 通过 |
@@ -234,7 +234,7 @@ cd android && ./gradlew assembleDebug --no-daemon --max-workers=2 --console=plai
   - 转账退款通知：新增联系人昵称标题下的强语义转账结果通知兜底（需同时含 `[转账]/转账`、已退还/已被退还/已退回/对方已收款/待对方确认收款 与金额），普通聊天消息仍忽略；解决不在聊天界面时偶发漏记。
   - 说明：用户留在微信聊天页时微信不会弹出系统通知，且聊天页 OCR 为防止旧转账/红包卡片误记而被跳过；该场景需点开转账卡片详情页或离开聊天页等待通知。
 - 影响面：仅解析器/OCR 关键词与单测，无 schema、路由、权限、依赖变更；原生 `SelectToSpeakService.kt` 重新编译并构建 release APK 覆盖安装。
-- 代码改动：提交 `3b1e09e`。
+- 代码改动：提交 `3b1e09e`、`fb5093d`（补充「已被退还/已被退回」OCR 关键词）。
 - 新增/修改测试：`auto-entry-wechat-ocr.test.ts`、`auto-entry-parser-wechat.test.ts`（以及公共解析测试沿用）；用例 620→622。
 - 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 622 用例通过；`typecheck`、`check:permissions`、`expo export`、release 构建通过；新 APK 已覆盖安装，通知监听与无障碍已恢复。
 - 回滚方式：`git revert 3b1e09e`。
