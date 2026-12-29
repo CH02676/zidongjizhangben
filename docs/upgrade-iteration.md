@@ -21,8 +21,8 @@
 
 | 项 | 值 |
 |---|---|
-| 分支 / 最新提交 | `master` / `64312f8` |
-| 基线日期 | 2026-12-28 |
+| 分支 / 最新提交 | `master` / `f19fd13` |
+| 基线日期 | 2026-12-29 |
 | 自动化测试 | `npm test -- --maxWorkers=2` → 96 套件 / 627 用例通过 |
 | 类型检查 | `npm run typecheck` 通过 |
 | 权限基线 | `npm run check:permissions` 通过 |
@@ -339,5 +339,20 @@ cd android && ./gradlew assembleDebug --no-daemon --max-workers=2 --console=plai
 - 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 627 用例通过；`npm run typecheck`、`npm run check:permissions`、`npx expo export --platform android`、release APK 构建与覆盖安装通过。
 - 回滚方式：`git revert 64312f8`。
 - 遗留问题：发红包即时记账依赖发红包输入页/支付确认页的节点文本能读到金额与文案，需在真机验证；若某些微信版本页面文案不同，再按实际页面补关键词。
+
+### 迭代 012 — 2026-12-29：账单每日分组标题直接显示日结余
+
+- 类型：界面优化
+- 变更单：用户希望在账单列表每个日期分组标题处直接显示日结余，更清晰可见（截图中日期标题与当日收支合计之间的位置）。
+- 实现：
+  - `DayGroup` 新增 `balance = 当日收入 - 当日支出`（转账不计入），由 `groupTransactionsByDay` 统一计算；首页与统计详情共用，不改变分组/排序语义。
+  - 账单首页每个日期分组标题在「支 / 收」之前显示「结余 ¥x」，负值红色、正值主色，带无障碍标签「日结余 ¥x」；标题行允许窄屏换行，避免金额较长时挤压。
+  - 原有「今日日结余」卡片、右上角「日结余 ›」入口、日结余明细页与月度汇总均保持不变。
+- 影响面：`groupByDay.ts`、`src/app/(tabs)/index.tsx` 与测试；无 schema/路由/权限/依赖变更，原生无需改动。
+- 代码改动：提交 `f19fd13`。
+- 新增/修改测试：`group-by-day.test.ts`（收支相减得到正/负日结余，转账不计入）、`bill-home.test.tsx`（日期分组标题显示正/负日结余文本与无障碍标签）；用例仍 627（补充断言）。
+- 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 627 用例通过；`npm run typecheck`、`npm run check:permissions`、`npx expo export --platform android` 通过。
+- 回滚方式：`git revert f19fd13`。
+- 遗留问题：无。
 
 > 后续每完成一次升级迭代，按上方模板在「迭代记录」末尾追加一条。
