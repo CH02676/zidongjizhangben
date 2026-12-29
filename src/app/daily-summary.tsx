@@ -93,7 +93,7 @@ export default function DailySummaryScreen() {
         </View>
         <View accessible accessibilityLabel={`日结余 ${formatYuan(summary.balance)}`} style={styles.summaryItem}>
           <Text style={styles.summaryLabel}>日结余</Text>
-          <AmountText cents={summary.balance} color={summary.balance < 0 ? colors.expense : colors.primary} style={styles.summaryBalance} />
+          <AmountText cents={summary.balance} color={colors.primary} style={styles.summaryBalance} />
         </View>
       </View>
 

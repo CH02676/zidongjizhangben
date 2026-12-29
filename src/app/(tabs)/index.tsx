@@ -203,7 +203,7 @@ export default function BillHomeScreen() {
             <Text style={styles.dailyLabel}>日结余</Text>
             <AmountText
               cents={todaySummary.balance}
-              color={todaySummary.balance < 0 ? colors.expense : colors.primary}
+              color={colors.primary}
               style={styles.dailyBalance}
             />
           </View>
@@ -272,10 +272,7 @@ export default function BillHomeScreen() {
             <View style={styles.dayTotals}>
               <Text
                 accessibilityLabel={`日结余 ${formatYuan(section.balance)}`}
-                style={[
-                  styles.dayTotal,
-                  section.balance < 0 ? styles.dayExpense : section.balance > 0 ? styles.dayBalancePositive : null,
-                ]}
+                style={[styles.dayTotal, styles.dayBalance]}
               >
                 结余 {formatYuan(section.balance)}
               </Text>
@@ -350,7 +347,7 @@ const styles = StyleSheet.create({
   dayTotal: { fontSize: 12, color: colors.textSecondary },
   dayExpense: { color: colors.expense },
   dayIncome: { color: colors.income },
-  dayBalancePositive: { color: colors.primary, fontWeight: '600' },
+  dayBalance: { color: colors.primary, fontWeight: '600' },
   fab: { position: 'absolute', right: spacing.xl, bottom: spacing.xl, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   fabText: { fontSize: 30, color: '#FFFFFF', lineHeight: 32 },
   undoBar: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: 88, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.text, borderRadius: radius.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, elevation: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
