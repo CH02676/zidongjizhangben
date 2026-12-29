@@ -21,7 +21,7 @@
 
 | 项 | 值 |
 |---|---|
-| 分支 / 最新提交 | `master` / `f19fd13` |
+| 分支 / 最新提交 | `master` / `276671f` |
 | 基线日期 | 2026-12-29 |
 | 自动化测试 | `npm test -- --maxWorkers=2` → 96 套件 / 627 用例通过 |
 | 类型检查 | `npm run typecheck` 通过 |
@@ -353,6 +353,18 @@ cd android && ./gradlew assembleDebug --no-daemon --max-workers=2 --console=plai
 - 新增/修改测试：`group-by-day.test.ts`（收支相减得到正/负日结余，转账不计入）、`bill-home.test.tsx`（日期分组标题显示正/负日结余文本与无障碍标签）；用例仍 627（补充断言）。
 - 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 627 用例通过；`npm run typecheck`、`npm run check:permissions`、`npx expo export --platform android` 通过。
 - 回滚方式：`git revert f19fd13`。
+- 遗留问题：无。
+
+### 迭代 013 — 2026-12-29：日结余金额统一使用蓝色显示
+
+- 类型：界面优化
+- 变更单：用户反馈日结余负数时为红色，和支出红色混在一起「有点乱」，希望日结余统一用蓝色。
+- 实现：账单日期分组标题的「结余」、首页「今日日结余」卡片的日结余、日结余明细页的日结余金额统一固定为蓝色主色（`colors.primary`），不再按正负切换红色/蓝色；收入绿色、支出红色保持不变。
+- 影响面：`src/app/(tabs)/index.tsx`、`src/app/daily-summary.tsx`；无 schema/路由/权限/原生/依赖变更。
+- 代码改动：提交 `276671f`。
+- 新增/修改测试：沿用既有日结余文本与无障碍标签断言；用例仍 627。
+- 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 627 用例通过（首次全量偶发 1 例超时，复跑通过）；`npm run typecheck`、`npm run check:permissions` 通过。
+- 回滚方式：`git revert 276671f`。
 - 遗留问题：无。
 
 > 后续每完成一次升级迭代，按上方模板在「迭代记录」末尾追加一条。
