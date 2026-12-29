@@ -39,6 +39,24 @@ describe('支付宝通知解析器', () => {
     expect(parseAlipayEvent({ title: '支付宝', text: '请收款¥66.00' })).toBeNull();
   });
 
+  it('支付宝账单详情页：交易成功 + 裸金额 -5.00 可识别并提取收款方全称', () => {
+    const subway = [
+      '账单详情', '全部账单', '大连地铁运营有限公司', '-5.00', '交易成功',
+      '支付时间', '2026-12-29 08:09:13', '付款方式', '招商银行储蓄卡(8453)',
+      '乘车时间', '2026-12-29 08:09:08', '支付奖励', '立即领取10积分',
+      '收款方全称', '大连地铁运营有限公司', '支付宝出行服务', '订单完成',
+      '辛寨子——七贤岭', '地铁-辛寨子-2026-12-29 07:17:39-七贤岭-2026-12-29 08:09:08',
+    ].join(' ');
+    expect(parseAlipayEvent({ title: '支付宝', text: subway })).toMatchObject({
+      type: 'expense', amount: 500, merchant: '大连地铁运营有限公司',
+    });
+    expect(parseAlipayEvent({ title: '支付宝', text: '大连地铁运营有限公司 08:09 付款成功 ¥5.00 付款方式 招商银行储蓄卡(8453) 商品说明 地铁' })).toMatchObject({
+      type: 'expense', amount: 500,
+    });
+    // 日期时间里的数字不会被当成裸金额
+    expect(parseAlipayEvent({ title: '支付宝', text: '付款成功 2026-12-29 08:09:08' })).toBeNull();
+  });
+
   it('标题不相关或缺少金额返回 null', () => {
     expect(parseAlipayEvent({ title: '朋友', text: '已支付¥10.00' })).toBeNull();
     expect(parseAlipayEvent({ title: '支付宝', text: '付款成功' })).toBeNull();

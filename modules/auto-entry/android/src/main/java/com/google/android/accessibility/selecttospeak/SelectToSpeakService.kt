@@ -60,7 +60,8 @@ class SelectToSpeakService : AccessibilityService() {
       val pkg = event.packageName?.toString() ?: return
       if (pkg != AutoEntryPackages.WECHAT && pkg != AutoEntryPackages.ALIPAY) return
       if (pkg == AutoEntryPackages.ALIPAY) {
-        val text = collectVisibleText(pkg)
+        // 支付宝同微信一样只读当前活动窗口，避免详情页与后台页面文本混在一起或超长被丢弃。
+        val text = collectActiveWindowText(pkg)
         if (text.isNotEmpty()) emitNodeText(pkg, text, event.windowId)
         return
       }
@@ -74,7 +75,10 @@ class SelectToSpeakService : AccessibilityService() {
   private fun emitNodeText(pkg: String, text: String, windowId: Int) {
     if (text.length > 600) return
     if (!PAYMENT_HINT_RE.containsMatchIn(text)) return
-    if (!AMOUNT_HINT_RE.containsMatchIn(text)) return
+    // 支付宝账单详情页的大号金额可能是「-5.00」且不带 ¥/元，额外允许两位小数裸金额（排除日期时间）。
+    val hasAmount = AMOUNT_HINT_RE.containsMatchIn(text) ||
+      (pkg == AutoEntryPackages.ALIPAY && ALIPAY_BARE_AMOUNT_RE.containsMatchIn(text))
+    if (!hasAmount) return
     emitEvent(pkg, text, windowId)
   }
 
@@ -322,27 +326,6 @@ class SelectToSpeakService : AccessibilityService() {
     return texts.joinToString(" ").replace(Regex("\\s+"), " ").trim()
   }
 
-  private fun collectVisibleText(pkg: String): String {
-    val texts = ArrayList<String>()
-    val activeRoot = rootInActiveWindow
-    if (activeRoot != null && activeRoot.packageName?.toString() == pkg) {
-      collectTexts(activeRoot, texts, 0)
-    }
-    try {
-      val wins = windows
-      if (wins != null) {
-        for (w in wins) {
-          val r = w.root ?: continue
-          if (r.packageName?.toString() != pkg) continue
-          if (activeRoot != null && r === activeRoot) continue
-          collectTexts(r, texts, 0)
-        }
-      }
-    } catch (_: Throwable) {
-    }
-    return texts.joinToString(" ").replace(Regex("\\s+"), " ").trim()
-  }
-
   private fun inspectWechatWithOcr() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
     if (ocrInFlight || shouldSkipWechatOcr()) return
@@ -572,10 +555,11 @@ class SelectToSpeakService : AccessibilityService() {
     private val PAYMENT_SUCCESS_RE = Regex("支付成功|付款成功|已支付|已付款|红包已发出|已发出红包")
     private val PAYMENT_FAILURE_RE = Regex("支付失败|付款失败|交易失败|支付取消|取消支付|验证失败|密码错误|余额不足")
 
-    private val PAYMENT_HINT_RE = Regex("支付成功|付款成功|已支付|支付凭证|收款到账|收款码到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|领取了.{0,12}红包|红包到账|红包金额|红包已发出|已发出红包|发出红包|等待对方领取|待对方领取|红包待领取|已被领完|已转账|转账成功|待对方(?:确认)?收[款钱]|等待对方(?:确认)?收[款钱]|对方已(?:收款|收钱)|向你转账|给你转账|转账给你|收到.{0,8}(?:转账|付款|红包)|还款成功|退款成功|已退款|已退回|已退还|已被?退还|已被?退回|退款到账|原路退回")
+    private val PAYMENT_HINT_RE = Regex("支付成功|付款成功|已支付|支付凭证|收款到账|收款码到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|领取了.{0,12}红包|红包到账|红包金额|红包已发出|已发出红包|发出红包|等待对方领取|待对方领取|红包待领取|已被领完|已转账|转账成功|待对方(?:确认)?收[款钱]|等待对方(?:确认)?收[款钱]|对方已(?:收款|收钱)|向你转账|给你转账|转账给你|收到.{0,8}(?:转账|付款|红包)|交易成功|还款成功|退款成功|已退款|已退回|已退还|已被?退还|已被?退回|退款到账|原路退回")
     private val AMOUNT_HINT_RE = Regex("[¥￥]\\s*[0-9]|[0-9][0-9,]*\\.[0-9]{1,2}\\s*元")
+    private val ALIPAY_BARE_AMOUNT_RE = Regex("""(?<![0-9A-Za-z.:])(?:[-−–－]\s*)?[0-9][0-9,]*\.[0-9]{2}(?![0-9.])""")
     private val OCR_BARE_AMOUNT_RE = Regex("(?m)^\\s*[¥￥\\-−–－﹣—~≈]*\\s*[0-9][0-9,]*\\.[0-9]{2}\\s*$")
-    private val OCR_PAYMENT_HINT_RE = Regex("支付成功|付款成功|交易成功|转账成功|已转账|待对方(?:确认)?收[款钱]|等待对方(?:确认)?收[款钱]|对方已(?:收款|收钱)|已支付|已付款|已扣款|支付凭证|收款到账|收款码到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|领取了.{0,12}红包|红包到账|红包金额|红包已发出|已发出红包|发出红包|等待对方领取|待对方领取|红包待领取|已被领完|未被领取|未领取|红包已发送|发了个红包|向你转账|给你转账|转账给你|收到.{0,8}(?:转账|付款|红包)|还款成功|退款成功|已退款|已退回|已退还|已被?退还|已被?退回|退款到账|原路退回")
+    private val OCR_PAYMENT_HINT_RE = Regex("支付成功|付款成功|交易成功|转账成功|已转账|待对方(?:确认)?收[款钱]|等待对方(?:确认)?收[款钱]|对方已(?:收款|收钱)|已支付|已付款|已扣款|支付凭证|收款到账|收款码到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|领取了.{0,12}红包|红包到账|红包金额|红包已发出|已发出红包|发出红包|等待对方领取|待对方领取|红包待领取|已被领完|未被领取|未领取|红包已发送|发了个红包|向你转账|给你转账|转账给你|收到.{0,8}(?:转账|付款|红包)|交易成功|还款成功|退款成功|已退款|已退回|已退还|已被?退还|已被?退回|退款到账|原路退回")
     private val OCR_BLOCKED_RE = Regex("请输入支付密码|输入密码|确认支付|确认付款|待你确认收款|等待你确认收款|请收款|待收款|塞钱进红包|支付失败|付款失败|转账失败|交易失败|交易关闭|待支付|等待付款|加载中|正在加载|待确认|全部确认|自动记账|权限引导|规则管理|按住.{0,8}(?:说话|转文字)|文件传输助手|\\[(?:图片|语音|视频|表情|动画表情|文件|链接|位置)\\]|【(?:图片|语音|视频|表情|动画表情|文件|链接|位置)】")
     private val WECHAT_NODE_BLOCKED_RE = Regex("\\[(?:图片|语音|视频|表情|动画表情|文件|链接|位置)\\]|【(?:图片|语音|视频|表情|动画表情|文件|链接|位置)】|按住.{0,8}(?:说话|转文字)|待确认|全部确认|自动记账|权限引导|规则管理|加载中|正在加载|文件传输助手")
     private val OCR_BILL_MARKER_RE = Regex("当前状态|支付时[间问]|交易时[间问]|付款时[间问]|退款时[间问]|到账时[间问]|转账时[间问]|交易单号|商户单号|退款单号|转账单号")

@@ -20,16 +20,30 @@ export function normalizeText(value: string): string {
 }
 
 const AMOUNT_RE = /(?:[¥￥]\s*|(?:RMB|CNY)\s*)([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?![0-9.])|([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?![0-9.])\s*元/;
+/** 账单详情页可能只显示「-5.00」这种不带 ¥/元 的两位小数金额；排除日期与时间中的数字。 */
+const BARE_AMOUNT_RE = /(?<![0-9A-Za-z.:])(?:[-−–－]\s*)?([0-9][0-9,]*\.[0-9]{2})(?![0-9.])/;
+
+function rawAmountToCents(raw: string): number | null {
+  const [yuanPart, fracPart = ''] = raw.replace(/,/g, '').split('.');
+  const cents = Number(yuanPart) * 100 + Number(fracPart.padEnd(2, '0'));
+  if (!Number.isSafeInteger(cents) || cents <= 0) return null;
+  return cents;
+}
 
 /** 从通知文本提取第一处金额并转为整数「分」；无金额或非法返回 null。 */
 export function extractAmountToCents(text: string): number | null {
   const match = AMOUNT_RE.exec(text);
   const raw = match?.[1] ?? match?.[2];
   if (!raw) return null;
-  const [yuanPart, fracPart = ''] = raw.replace(/,/g, '').split('.');
-  const cents = Number(yuanPart) * 100 + Number(fracPart.padEnd(2, '0'));
-  if (!Number.isSafeInteger(cents) || cents <= 0) return null;
-  return cents;
+  return rawAmountToCents(raw);
+}
+
+/** 提取账单页不带 ¥/元 的两位小数金额（如「-5.00」）；用于节点文本缺少货币符号的详情页。 */
+export function extractBareAmountToCents(text: string): number | null {
+  const match = BARE_AMOUNT_RE.exec(text);
+  const raw = match?.[1];
+  if (!raw) return null;
+  return rawAmountToCents(raw);
 }
 
 const EXTERNAL_ID_PATTERNS: RegExp[] = [
@@ -62,7 +76,7 @@ const RED_PACKET_REFUND_DONE_RE = /(已发起退款|已退回零钱|已退还零
 const INCOME_RE = /(收款到账|成功收款|已收款|已收钱|收款成功|已存入零钱|已领取|领取成功|领取了.{0,12}红包|红包到账|收到.{0,12}?(?:转账|付款|红包)|向你转账|给你转账|转账给你|向我转账|给我转账|向你付款|给你付款|已收到|到账|入账|收入|转入|来自.+?的(?:付款|转账|红包)|收款\s*(?:[¥￥]\s*[0-9]|[0-9][0-9,]*\.[0-9]{1,2}|[0-9][0-9,]*\s*元))/;
 const EXPENSE_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|消费|支出|付款|还款|转账|已转账|转出|取现|提现|你已转账|付款给|红包已发出|已发出红包|发出红包|红包已发送|你发了一个红包|你发了.{0,4}红包|发了个红包|红包金额|等待对方领取|待对方领取|红包待领取)/;
 
-const STRONG_EXPENSE_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功)/;
+const STRONG_EXPENSE_RE = /(已支付|支付成功|付款成功|已付款|已扣款|扣款成功|交易成功)/;
 
 /** 方向映射：待收款 / 退回 / 明确的支付成功 / 对方已收款（转出方） / 发出红包 / 收入 / 支出，按此优先级匹配。 */
 export function classifyDirection(text: string): Direction {
