@@ -65,8 +65,10 @@ describe('账单首页', () => {
 
     expect(screen.getByText('餐饮')).toBeTruthy();
     expect(screen.getByText(/午饭/)).toBeTruthy();
-    // 流水行金额与汇总卡「结余」均为 -¥25.00
+    // 流水行金额、汇总卡「结余」与日分组日结余均为 -¥25.00
     expect(screen.getAllByText('-¥25.00').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('结余 -¥25.00')).toBeTruthy();
+    expect(screen.getByLabelText('日结余 -¥25.00')).toBeTruthy();
   });
 
   it('无流水时显示空态与记第一笔主按钮', async () => {
@@ -108,6 +110,9 @@ describe('账单首页', () => {
     expect(screen.getByLabelText('本月结余 ¥75.00')).toBeTruthy();
     expect(screen.getByText('支 ¥25.00')).toBeTruthy();
     expect(screen.getByText('收 ¥100.00')).toBeTruthy();
+    // 每个日期分组标题直接显示当日日结余
+    expect(screen.getByText('结余 ¥75.00')).toBeTruthy();
+    expect(screen.getByLabelText('日结余 ¥75.00')).toBeTruthy();
     // 日头下方流水行：支出带负号、收入带正号、转账无符号
     expect(screen.getByText('-¥25.00')).toBeTruthy();
     expect(screen.getByText('+¥100.00')).toBeTruthy();

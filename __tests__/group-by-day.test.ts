@@ -21,9 +21,11 @@ describe('groupTransactionsByDay', () => {
     expect(groups.map((g) => g.day)).toEqual(['2026-12-25', '2026-12-24']);
     expect(groups[0].income).toBe(10000);
     expect(groups[0].expense).toBe(2500);
+    expect(groups[0].balance).toBe(7500);
     expect(groups[0].items.map((i) => i.id)).toEqual(['t1', 't2', 't3']);
     expect(groups[1].expense).toBe(800);
     expect(groups[1].income).toBe(0);
+    expect(groups[1].balance).toBe(-800);
   });
 
   it('空列表返回空数组', () => {

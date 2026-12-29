@@ -270,6 +270,15 @@ export default function BillHomeScreen() {
           <View style={styles.dayHeader}>
             <Text style={styles.dayTitle}>{formatDayTitle(section.day)}</Text>
             <View style={styles.dayTotals}>
+              <Text
+                accessibilityLabel={`日结余 ${formatYuan(section.balance)}`}
+                style={[
+                  styles.dayTotal,
+                  section.balance < 0 ? styles.dayExpense : section.balance > 0 ? styles.dayBalancePositive : null,
+                ]}
+              >
+                结余 {formatYuan(section.balance)}
+              </Text>
               {section.expense > 0 ? <Text style={[styles.dayTotal, styles.dayExpense]}>支 {formatYuan(section.expense)}</Text> : null}
               {section.income > 0 ? <Text style={[styles.dayTotal, styles.dayIncome]}>收 {formatYuan(section.income)}</Text> : null}
             </View>
@@ -335,12 +344,13 @@ const styles = StyleSheet.create({
   downText: { fontSize: 13, fontWeight: '600', color: colors.warning },
   listContent: { paddingBottom: 96 },
   emptyContainer: { flexGrow: 1, justifyContent: 'center' },
-  dayHeader: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xs, backgroundColor: colors.bg },
+  dayHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xs, backgroundColor: colors.bg },
   dayTitle: { fontSize: 13, color: colors.textSecondary },
-  dayTotals: { flexDirection: 'row', gap: spacing.sm },
+  dayTotals: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 1, gap: spacing.sm },
   dayTotal: { fontSize: 12, color: colors.textSecondary },
   dayExpense: { color: colors.expense },
   dayIncome: { color: colors.income },
+  dayBalancePositive: { color: colors.primary, fontWeight: '600' },
   fab: { position: 'absolute', right: spacing.xl, bottom: spacing.xl, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   fabText: { fontSize: 30, color: '#FFFFFF', lineHeight: 32 },
   undoBar: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: 88, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.text, borderRadius: radius.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, elevation: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
