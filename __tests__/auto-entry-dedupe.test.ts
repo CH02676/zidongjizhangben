@@ -1,6 +1,6 @@
 import {
-  DEDUPE_PENDING_WINDOW_MS, DEDUPE_TRANSACTION_WINDOW_MS, findDuplicate, isDuplicateCandidate, sourceGroup,
-  type DedupeCandidate, type DedupeTarget,
+  DEDUPE_PENDING_WINDOW_MS, DEDUPE_TRANSACTION_WINDOW_MS, SAME_CHANNEL_OUTFLOW_DEDUPE_WINDOW_MS,
+  findDuplicate, isDuplicateCandidate, sourceGroup, type DedupeCandidate, type DedupeTarget,
 } from '../src/features/auto-entry/dedupe';
 
 function target(overrides: Partial<DedupeTarget> = {}): DedupeTarget {
@@ -65,6 +65,21 @@ describe('去重规则', () => {
   it('同渠道同金额不按时间合并，跨渠道才按时间合并', () => {
     expect(isDuplicateCandidate(candidate({ channel: 'notification' }), target({ channel: 'notification' }), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
     expect(isDuplicateCandidate(candidate({ channel: 'accessibility' }), target({ channel: 'notification' }), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+  });
+
+  it('同一渠道 3 秒内同金额流出视为重复推送；超 3 秒、商户冲突、收入或不同单号仍为两笔', () => {
+    const candidateAt = (occurredAt: string, overrides: Partial<DedupeCandidate> = {}) =>
+      candidate({ channel: 'notification', occurredAt, ...overrides });
+    const targetAt = (overrides: Partial<DedupeTarget> = {}) =>
+      target({ channel: 'notification', occurredAt: '2026-12-29T18:45:10', ...overrides });
+    expect(SAME_CHANNEL_OUTFLOW_DEDUPE_WINDOW_MS).toBe(3000);
+    expect(isDuplicateCandidate(candidateAt('2026-12-29T18:45:11'), targetAt(), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+    expect(isDuplicateCandidate(candidateAt('2026-12-29T18:45:12', { merchant: null }), targetAt({ merchant: '美团' }), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+    expect(isDuplicateCandidate(candidateAt('2026-12-29T18:45:13'), targetAt(), DEDUPE_PENDING_WINDOW_MS)).toBe(true);
+    expect(isDuplicateCandidate(candidateAt('2026-12-29T18:45:14'), targetAt(), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
+    expect(isDuplicateCandidate(candidateAt('2026-12-29T18:45:11', { merchant: '饿了么' }), targetAt({ merchant: '美团' }), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
+    expect(isDuplicateCandidate(candidateAt('2026-12-29T18:45:11', { type: 'income' }), targetAt({ type: 'income' }), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
+    expect(isDuplicateCandidate(candidateAt('2026-12-29T18:45:11', { externalId: 'a1' }), targetAt({ externalId: 'a2' }), DEDUPE_PENDING_WINDOW_MS)).toBe(false);
   });
 
   it('无障碍同页面多次快照合并，且支出/转账互相兼容', () => {

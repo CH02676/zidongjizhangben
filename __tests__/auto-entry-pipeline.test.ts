@@ -56,6 +56,18 @@ describe('自动记账流水线', () => {
     expect(listPendingEntries(db, 'pending')).toHaveLength(2);
   });
 
+  it('同一渠道 3 秒内同金额重复通知合并为一条并补全商户', async () => {
+    const { db } = await setup();
+    processAutoEntryEvent(db, wechatEvent({ text: '已支付¥23.80', postedAt: '2026-12-29T18:45:10' }));
+    expect(processAutoEntryEvent(db, wechatEvent({ text: '向美团付款¥23.80', postedAt: '2026-12-29T18:45:12' }))).toEqual({ kind: 'ignored', reason: 'duplicate' });
+    const pending = listPendingEntries(db, 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ channel: 'notification', type: 'expense', amount: 2380, merchant: '美团' });
+    // 超过 3 秒的同渠道同金额通知仍视为两笔真实支付
+    expect(processAutoEntryEvent(db, wechatEvent({ text: '已支付¥23.80', postedAt: '2026-12-29T18:45:15' }))).toMatchObject({ kind: 'pending' });
+    expect(listPendingEntries(db, 'pending')).toHaveLength(2);
+  });
+
   it('跨渠道同金额 90 秒内视为同一笔并补全信息', async () => {
     const { db } = await setup();
     processAutoEntryEvent(db, wechatEvent({ text: '已支付¥12.50', channel: 'notification' }));

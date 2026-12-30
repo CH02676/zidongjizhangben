@@ -3,6 +3,8 @@ import type { AutoEntrySource, PendingEntryType } from '../../db/types';
 export const DEDUPE_PENDING_WINDOW_MS = 90_000;
 /** 同一个页面在加载/多窗口切换/重复点开期间可能以不同 event key 连续触发多次 OCR；短时间内仍视为同一笔。 */
 export const ACCESSIBILITY_PAGE_CHURN_WINDOW_MS = 15_000;
+/** 同一笔支付偶尔会在几秒内从同一渠道连续推送两条通知（如微信支付与通知重复触发）；极短窗口内同金额流出合并。 */
+export const SAME_CHANNEL_OUTFLOW_DEDUPE_WINDOW_MS = 3_000;
 /** 红包详情页没有单号/时间，同一红包反复点开（含领完前后）按同金额+红包提示合并的窗口。 */
 export const RED_PACKET_DEDUPE_WINDOW_MS = 10 * 60_000;
 /** 历史 5 分钟流水时间窗口常量；主流水线已不再用金额+时间合并已落账流水，仅保留给纯函数测试/后续渠道使用。 */
@@ -133,6 +135,14 @@ export function isDuplicateCandidate(candidate: DedupeCandidate, target: DedupeT
         && timeDiffMs(candidate.occurredAt, target.occurredAt) <= Math.min(windowMs, ACCESSIBILITY_PAGE_CHURN_WINDOW_MS);
     }
     return typesCompatible(candidate.type, target.type) && sameAmount && compatibleMerchant && withinWindow;
+  }
+
+  // 同一渠道（例如两条微信通知）在 3 秒内出现同金额流出，视为同一笔支付重复推送；
+  // 超过 3 秒仍按两笔真实支付处理，避免连续同金额支付被误合并。
+  if (isOutflowType(candidate.type) && isOutflowType(target.type)
+    && sameAmount && compatibleMerchant
+    && timeDiffMs(candidate.occurredAt, target.occurredAt) <= SAME_CHANNEL_OUTFLOW_DEDUPE_WINDOW_MS) {
+    return true;
   }
 
   // 其余时间窗口合并不用于同渠道同金额：可能是接连发生的两笔真实支付。
