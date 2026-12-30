@@ -21,9 +21,9 @@
 
 | 项 | 值 |
 |---|---|
-| 分支 / 最新提交 | `master` / `b78145b` |
-| 基线日期 | 2026-12-29 |
-| 自动化测试 | `npm test -- --maxWorkers=2` → 96 套件 / 628 用例通过 |
+| 分支 / 最新提交 | `master` / `98da243` |
+| 基线日期 | 2026-12-30 |
+| 自动化测试 | `npm test -- --maxWorkers=2` → 96 套件 / 630 用例通过 |
 | 类型检查 | `npm run typecheck` 通过 |
 | 权限基线 | `npm run check:permissions` 通过 |
 | 真机 | 红米 K70 / Android 16，debug / release APK 已验收 |
@@ -385,5 +385,18 @@ cd android && ./gradlew assembleDebug --no-daemon --max-workers=2 --console=plai
 - 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 628 用例通过；`npm run typecheck`、`npm run check:permissions` 通过；release 构建通过（用户手机当时未连接，未覆盖安装）。
 - 回滚方式：`git revert b78145b`。
 - 遗留问题：需用户安装新 release 后重新打开支付宝地铁账单详情页/支付结果页验证；若仍漏记，再按支付宝实际页面文案调整。
+
+### 迭代 015 — 2026-12-30：同一渠道 3 秒内同金额流出重复推送合并
+
+- 类型：问题修复
+- 变更单：用户反馈美团点外卖用微信支付后被记录两次（同一条「微信 · 支出 · 18:45」下同时出现「美团 -¥23.80」与「未知商户 -¥23.80」）；用户建议「三秒内出现同一个金额的出账加去重」。
+- 根因：同来源同渠道（如两条微信通知）的同金额流出原先一律视为两笔真实支付，直接返回不合并；同一笔支付在极短时间内被微信重复推送两条通知（一条带商户、一条不带）时会生成两条待确认。
+- 修复：在 `dedupe.ts` 中新增 `SAME_CHANNEL_OUTFLOW_DEDUPE_WINDOW_MS = 3_000`：同来源组、同金额、商户兼容、双方均为流出（支出/转账）且发生时间相差不超过 3 秒时视为同一笔重复推送并合并，保留更完整商户信息；超过 3 秒、商户冲突、双方都有不同单号或收入类仍按两笔处理；无障碍渠道红包 `sent` 独立入账规则不受影响（该规则在其后分支之前已处理）。
+- 影响面：仅 `src/features/auto-entry/dedupe.ts` 与测试；无 schema/路由/权限/原生/依赖变更。
+- 代码改动：提交 `98da243`。
+- 新增/修改测试：`auto-entry-dedupe.test.ts`（3 秒内合并、3 秒边界、4 秒不合并、商户冲突/收入/不同单号不合并、同渠道 60 秒仍为两笔）、`auto-entry-pipeline.test.ts`（同渠道 3 秒内重复通知合并并补全商户「美团」，超 3 秒仍各自入账）；用例 628→630。
+- 验证结果：`npm test -- --maxWorkers=2` 96 套件 / 630 用例通过（首轮 `amount-input.test.tsx` 偶发 5 秒超时，复跑通过）；`npm run typecheck`、`npm run check:permissions`、`npx expo export --platform android` 通过。
+- 回滚方式：`git revert 98da243`。
+- 遗留问题：若同一笔支付的重复通知间隔超过 3 秒或来自不同来源组（如微信与美团 App），仍依赖原有跨来源 90 秒合并规则；需真机确认美团外卖场景不再重复。
 
 > 后续每完成一次升级迭代，按上方模板在「迭代记录」末尾追加一条。
